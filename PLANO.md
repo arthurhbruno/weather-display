@@ -1,0 +1,418 @@
+# Note4C — Display de Condições do Mar e do Tempo
+
+Firmware para a Zectrix Note4C: display de previsão para as próximas 24 h na **Baía de Guanabara e praias oceânicas de Niterói**, com 3 telas trocadas pelos botões:
+
+1. **Maré + vento** (tela principal)
+2. **Ondulação** dentro e fora da baía
+3. **Previsão do tempo**
+
+Dados da API gratuita do Open-Meteo. **Sem relógio nem despertador**: a tela e-ink leva mais de 10 s para atualizar, então não serve para mostrar hora.
+
+---
+
+## 0. Hardware (wiki oficial Zectrix)
+
+Fontes: [Quick start NOTE4C](https://wiki.zectrix.com/en/hardware/note4c/quick-start), [Spec NOTE4C](https://wiki.zectrix.com/en/hardware/note4c/spec), [esquema V1.0 (PDF)](https://wiki.zectrix.com/sch_zectrix_note4_developer_kit_v1.0_en.pdf). A placa é a mesma da NOTE4 DevKit monocromática; só mudam a tela e o modo de atualização.
+
+> ⚠️ **Nunca gravar firmware da NOTE4 monocromática na NOTE4C.** Os drivers de tela e as imagens não são intercambiáveis. O demo `itopinion/zectrix-note4-epd-demo` **não** serve para a NOTE4C.
+
+- **SoC**: ESP32-S3 **N16R8**, com 16 MB de flash e 8 MB de PSRAM. Wi-Fi 2.4 GHz + BLE.
+- **Tela**: 4,2", 400×300, BWRY (preto/branco/vermelho/amarelo), controlador **SSD2683**, 2 bpp. **Atualização só de tela cheia, normalmente mais de 10 s por imagem.** Piscar e inversão durante a atualização são normais. A Zectrix descreve a tela como feita para conteúdo estático, não para animação nem troca rápida de páginas. Atualização parcial **não é documentada oficialmente**; alguns projetos da comunidade dizem que funciona, mas isso não foi verificado.
+- **Bateria**: "2.000+ mAh" (capacidade exata não documentada). Alimentação e dados por USB-C. Cabo só de carga não expõe porta serial.
+- **Lógica**: 3,3 V em todos os GPIOs. Não aplicar 5 V.
+
+### 0.1 Pinagem
+
+| Função | GPIO | Obs. |
+|---|---|---|
+| EPD: power enable | 6 | sequência de power-on não documentada |
+| EPD: BUSY / RESET / DC / CS | 8 / 9 / 10 / 11 | |
+| EPD: SCK / MOSI | 12 / 13 | |
+| Botão BOOT/Confirm | 0 | ativo em baixo, pino de strapping; acorda do deep sleep |
+| Botão Up | 39 | ativo em baixo, lateral direita superior |
+| Botão Down/Power | 18 | ativo em baixo, lateral direita inferior |
+| LED de status (verde) | 3 | |
+| Bateria (ADC) | 4 | via divisor resistivo (relação **não documentada**) |
+| STDBY_H (carga completa) | 1 | |
+| CHRG_L (carregando) | 2 | |
+| INT do RTC PCF8563 | 5 | |
+| Power hold (trava de energia) | 17 | polaridade e tempo **não documentados** |
+| I2C SDA / SCL | 47 / 48 | PCF8563 em 0x51, NFC em 0x55 |
+| I2S MCLK / BCLK / LRCK | 14 / 15 / 38 | ES8311 |
+| I2S codec DOUT→ESP RX / ESP TX→codec DIN | 16 / 45 | |
+| Alimentação do áudio | 42 | |
+| Amplificador do alto-falante | 46 | polaridade não documentada |
+| NFC: detecção de campo / alimentação | 7 / 21 | uma futura versão internacional pode vir sem NFC |
+| USB D− / D+ | 19 / 20 | |
+| UART0 TX / RX | 43 / 44 | |
+
+Também há um conector de expansão de 6 pinos (3V3, GND, TX, RX, GPIO, GPIO), mas a wiki não diz quais GPIOs ele usa. Endereço I2C do ES8311 não documentado (o padrão do chip é 0x18).
+
+### 0.2 Firmware de referência
+
+- Repositório citado na wiki: [`LazyYoun/youn-ink-fourcolor-firmware`](https://github.com/LazyYoun/youn-ink-fourcolor-firmware), branch `2bp`, **MIT**, **ESP-IDF 6.0**. Ponto de entrada "mantido": [`itopinion/youn-ink-fourcolor-firmware`](https://github.com/itopinion/youn-ink-fourcolor-firmware) (a wiki diz que ainda está sendo organizado).
+  - Build: `cd firmware` → `idf.py set-target esp32s3` → `idf.py menuconfig` (ZecTrix EPD panel type → *4-color BWRY SSD2683 EPD*, ou seja `CONFIG_ZECTRIX_EPD_PANEL_4COLOR_SSD2683=y`) → `idf.py build` → `idf.py -p <porta> flash monitor`.
+- Imagem oficial completa para restaurar o aparelho: [`notellm-2bp-v6.5.9-2bp-3fbbabb-20260705-mergebin.bin`](https://wiki.zectrix.com/notellm-2bp-v6.5.9-2bp-3fbbabb-20260705-mergebin.bin), gravada em `0x0`, 3.054.752 bytes, SHA-256 `26f209f7cdea8f62bff73f2e877e3ab421917c17497a2a23340129c6ef43fc36`.
+  - Pelo navegador (Chrome/Edge): <https://zectrix.com/en/firmware-updater.html>.
+  - Ou: `python -m esptool --chip esp32s3 --port <porta> --baud 460800 write-flash 0x0 <arquivo>.bin`.
+- Projetos da comunidade para NOTE4C, úteis como exemplo (licenças segundo a wiki, não conferidas): `alexclmy/paperwake` (despertador, MIT, ESP-IDF 6.x), `eyaeya/today-is-friday` (MIT, usa o PCF8563), `DennisGaida/fourcolor-eink-firmware` (MIT, ESP-IDF 6.0), `fiedoruk/emini-home` (MIT). Evitar copiar código de projetos GPL/AGPL (`filippocobelli/zaino`, `LitoMore/trmnl-firmware`, `varanu5/...-tesserae-client`).
+- Tabela de partições oficial da NOTE4C: **não documentada**. Ler a do repositório de referência.
+
+### 0.3 Modo de download (bootloader)
+
+Normalmente não precisa: o computador conecta direto pela USB. Se precisar:
+1. Deixar o cabo USB-C de dados conectado.
+2. Segurar BOOT/Confirm (GPIO0).
+3. Com BOOT pressionado, apertar uma vez o RESET (furinho na lateral esquerda).
+4. Soltar BOOT e escolher a nova porta serial do ESP32-S3.
+
+---
+
+## 1. Visão geral
+
+```
+           ┌──────────────── ciclo normal (a cada 6 h) ─────────────┐
+           ▼                                                        │
+ [deep sleep] ──── timer / botão ────► [acorda]                     │
+                                          │                         │
+                         ┌────────────────┴──────────┐              │
+                         ▼                           ▼              │
+                   motivo: timer               motivo: botão        │
+                         │                           │              │
+              Wi-Fi + dados das 3 telas      escolhe a página       │
+              (ver §1.1)                     (usa o cache)          │
+                         │                           │              │
+                 salva o cache                       │              │
+                         └─────────────┬─────────────┘              │
+                                       ▼                            │
+                          mostra a página (≈10 s) ──────────────────┘
+                          programa a próxima atualização
+```
+
+O aparelho passa quase todo o tempo em **deep sleep**. Ele acorda por um destes dois motivos:
+- **Timer** (a cada 6 h, configurável): baixa os dados das 3 telas e redesenha a página atual. No caminho A, acordar uns 15 min depois da geração no servidor (00:20, 06:20, 12:20, 18:20), para dar margem ao atraso do cron do GitHub.
+- **Botão** (BOOT/GPIO0, Up/GPIO39, Down/GPIO18): troca de página usando o cache. Não liga o Wi-Fi.
+
+### 1.1 Quem desenha as telas
+
+O matplotlib, usado nos protótipos em `testes/`, não roda no ESP32-S3. Há dois caminhos:
+
+| | **A. Servidor desenha** (recomendado para começar) | **B. Aparelho desenha** |
+|---|---|---|
+| Como funciona | Os scripts Python em `testes/` geram as 3 telas a cada 6 horas e convertem cada uma para o formato da tela (2 bpp, **30.000 bytes**). A Note4C só baixa os 3 `.bin` (~90 KB) e manda para a tela. | A Note4C baixa o JSON do Open-Meteo e desenha tudo em C (§4.3). |
+| Onde roda | GitHub Actions (cron a cada 6 h) + GitHub Pages: grátis e sem servidor ligado. Ou um PC/Raspberry Pi em casa. | Só no aparelho. |
+| Prós | Visual idêntico ao dos protótipos. Mudar o layout não exige regravar o firmware. Firmware mínimo. | Não depende de serviço externo. |
+| Contras | Depende do servidor. A localização é configurada no servidor. | Muito mais código: curvas, fontes com acento, rosa dos ventos. |
+
+Plano: começar pelo **A**. Migrar para o **B** depois, se valer a pena, usando os protótipos como referência visual.
+
+### 1.2 Formato da imagem (confirmado no firmware de referência)
+
+Fonte: `main/rawdraw/rawdraw.h`, `rawdraw.cc` e `boards/zectrix-s3-epaper-4.2/custom_lcd_display.cc`, branch `2bp`.
+
+- **2 bits por pixel**: `00` = preto, `01` = branco, `10` = amarelo, `11` = vermelho.
+- **4 pixels por byte**, com o pixel mais à esquerda nos bits mais altos (shift 6, 4, 2, 0).
+- **Linha a linha**, de cima para baixo: 100 bytes por linha × 300 linhas = **30.000 bytes**.
+- Bytes de cor sólida: preto `0x00`, branco `0x55`, amarelo `0xAA`, vermelho `0xFF`.
+- O firmware manda o buffer inteiro para a tela com o comando `0x10` (DTM1) e depois atualiza.
+- ⚠️ O arquivo de teste `4D2_BWRY_400x300_2683_test(2)(1).c` do mesmo repositório tem comentários com as cores trocadas no caso `PIC_VLINE`. Vale o que está no driver e no `rawdraw.h`.
+- O receptor de imagem por Bluetooth do firmware oficial (`ble_image_receiver`) só aceita imagens de **1 bpp** (preto e branco). Não serve para mandar as telas coloridas.
+
+### 1.3 Conversor (caminho A): `servidor/` ✅
+
+- `servidor/epd.py`: reduz a imagem às 4 cores e converte para o formato da §1.2, e faz o caminho de volta para a prévia.
+- `servidor/gerar_telas.py`: busca os dados, desenha as 3 telas com os protótipos de `testes/` e grava `telaN.bin`, `telaN_previa.png` e `meta.json` (hora da geração e SHA-256 de cada tela).
+- `servidor/test_epd.py`: confere a ordem dos bits e os bytes de cor sólida contra o firmware.
+- `.github/workflows/telas.yml`: roda a cada 6 h (00:05, 06:05, 12:05 e 18:05, horário de Brasília) e publica no GitHub Pages. Um segundo job cria um commit vazio quando o último commit tem 59 dias ou mais, porque o GitHub desativa os workflows agendados de repositórios públicos depois de 60 dias sem atividade.
+
+Como as 4 cores são escolhidas:
+- O **antialiasing fica ligado**. Sem ele, textos de 5–6 pt perdem pontos e dois-pontos ("18:27" vira "18 27").
+- **Pixel sem cor (cinza)** só vira preto ou branco: preto se o brilho for < 200. O limiar alto puxa as bordas para a tinta.
+- **Pixel com cor** vai para a cor mais próxima das 4. Sem essa separação, a borda cinza de texto preto às vezes virava amarelo.
+- **Sem dithering.**
+- Ainda a conferir na tela real: se textos de 5 pt dão para ler, principalmente os vermelhos.
+
+---
+
+## 2. Dados — Open-Meteo
+
+O plano gratuito não precisa de chave e só pode ser usado de forma **não comercial**. São 10.000 chamadas por dia; este projeto faz cerca de 20 (5 por geração, 4 gerações por dia). A licença CC BY 4.0 exige atribuição, então a tela mostra "Dados: Open-Meteo".
+
+### 2.1 Vento + tempo + sol (Forecast API)
+```
+https://api.open-meteo.com/v1/forecast
+  ?latitude={lat}&longitude={lon}
+  &hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,
+          temperature_2m,precipitation_probability,precipitation,
+          weather_code,is_day
+  &daily=sunrise,sunset
+  &wind_speed_unit=kn
+  &timezone=auto
+  &forecast_hours=24
+  &forecast_days=2          # daily cobre hoje e amanhã
+```
+São 2 chamadas: uma para o vento da tela 1, no ponto da baía, e outra para o tempo da tela 3, no ponto em terra (§3). A previsão é a mesma; só mudam as variáveis pedidas.
+
+### 2.2 Maré + ondulação (Marine API)
+```
+https://marine-api.open-meteo.com/v1/marine
+  ?latitude={lat}&longitude={lon}
+  &hourly=wave_height,swell_wave_height,swell_wave_period,swell_wave_direction,
+          wind_wave_height,sea_level_height_msl
+  &timezone=auto
+  &past_hours=2             # margem para achar preamar/baixa-mar nas bordas
+  &forecast_hours=26
+  &cell_selection=sea
+```
+São 2 chamadas, uma para cada ponto da §2.4: dentro e fora da baía.
+
+### 2.3 Observações
+- **Maré**: `sea_level_height_msl` vem de hora em hora e é medido em relação ao nível médio do mar. Os horários de preamar e baixa-mar são calculados a partir da série: o código procura os máximos e mínimos locais e refina cada ponto com uma parábola entre os 3 valores vizinhos, o que dá precisão de alguns minutos. Por isso a busca pega 2 h a mais de cada lado: sem isso, um extremo logo na borda da janela de 24 h não seria achado.
+  - ⚠️ O próprio Open-Meteo avisa que a grade tem cerca de 8 km e que a maré pode ser imprecisa perto da costa. **Não serve para navegação.** Mostrar isso numa nota de rodapé da tela.
+- **Direções** indicam de onde vem o vento ou a onda (0° = norte).
+- A resposta tem poucos KB. O parse é feito com **cJSON**, que já vem no ESP-IDF, e a conexão usa **esp_http_client + esp_crt_bundle** para o TLS.
+- **Fuso horário**: `utc_offset_seconds` na resposta → usado para mostrar os horários locais e calcular o modo noite.
+- Também usar o `latitude/longitude` da resposta, que é o centro da célula da grade usada, para avisar se o ponto do mar escolhido ficou longe da localização configurada.
+
+### 2.4 Pontos usados e limites da ondulação
+
+Teste de 06/12/2026, modelo padrão (`best_match` = MeteoFrance, grade ~0,08°):
+
+| Ponto pedido | Célula devolvida | Altura | Swell |
+|---|---|---|---|
+| Centro da baía (-22,82 / -43,15) | -22,792 / -43,125 | 0,66 m | 8,8 s, de S |
+| Icaraí (-22,905 / -43,11) | -22,875 / -43,125 | 1,24 m | 9,8 s, de S |
+| Piratininga (-22,955 / -43,08) | -22,958 / -43,125 | 1,92 m | 10,1 s, de S |
+| Itaipu e Itacoatiara | -23,042 / -43,042 (mesma célula) | 2,28 m | 9,9 s, de S |
+
+- **Fora da baía ("Oceânicas")**: usar a célula -23,04 / -43,04. É **um único ponto oceânico**, a uns 7 km da costa, e não um por praia. Os dados são confiáveis para dar uma ideia do mar.
+- **Dentro da baía**: os valores são **pouco confiáveis**. A entrada da baía (~1,6 km) é bem mais estreita que uma célula, então o modelo não representa bem o bloqueio da onda. Um swell de 9 s com 0,66 m no meio da baía parece exagerado. O modelo ECMWF (`ecmwf_wam025`) nem tem célula lá dentro e devolve um ponto no oceano (-23,00 / -43,25).
+  - O modelo devolve **mar de vento (`wind_wave_height`) = 0,0 m o dia todo** dentro da baía. Ele não gera ondas de vento ali, então esse dado não serve para a baía.
+  - Na tela, a baía aparece como referência: altura total e swell, **na mesma escala das oceânicas**, com a porcentagem em relação a elas e o aviso "aproximado".
+- Para fixar o modelo, usar `&models=meteofrance_wave`. `ncep_gfswave016` devolveu erro 400 para esse ponto.
+
+---
+
+## 3. Localização
+
+A Note4C **não tem GPS**. Os pontos são **fixos**:
+
+| Uso | Lat / Lon | Telas |
+|---|---|---|
+| Baía de Guanabara (centro) | -22,82 / -43,15 | 1 (vento e maré), 2 (baía) |
+| Oceânicas de Niterói (Itaipu/Itacoatiara) | -22,975 / -43,04 | 2 (fora da baía) |
+| Niterói (terra) | -22,90 / -43,10 | 3 (tempo) |
+
+- **Caminho A**: os pontos ficam no script do servidor.
+- **Caminho B**: ficam na NVS, configuráveis pelo portal (§8).
+
+A tela 3 usa um ponto em terra para a temperatura não vir de uma célula sobre o mar.
+
+---
+
+## 4. Tela (400×300, preto / branco / vermelho / amarelo)
+
+Uso das cores (padrão de todas as telas):
+- **Preto**: texto, eixos e curvas.
+- **Vermelho**: valores acima do limite (por exemplo, rajada ≥ 20 kn, linha tracejada de limite) e avisos ("não serve para navegação").
+- **Amarelo**: faixa da hora atual, preamar e baixa-mar, vento fraco (< 10 kn). Sempre com borda preta, porque amarelo sobre branco tem pouco contraste.
+
+Visual aprovado: o dos protótipos em `testes/` (matplotlib, fundo branco, linhas finas, sem grade cheia).
+
+### 4.1 Tela 1: maré + vento (principal) ✅ protótipo pronto
+
+Protótipo: `testes/tela1_mare_vento.py` → `testes/tela1.png`. Componentes testados antes: `testes/rosa_ventos.py` e `testes/mare.py` (ambos aprovados).
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Baía de Guanabara                         dom 06/12  00:00  │
+├──────────────────┬──────────────────────────────────────────┤
+│   rosa dos       │ VENTO kn  barras = média (cor por faixa) │
+│   ventos 24 h    │           – = rajada, --- limite 20 kn   │
+│                  ├──────────────────────────────────────────┤
+│ 3 kn ENE         │ MARÉ m    curva + ▲▼ preamar/baixa-mar   │
+│ rajada 6 kn      │           faixa amarela = hora atual     │
+│ máx 15 kn às 16h │ 00  03  06  09  12  15  18  21  00       │
+│ legenda de cores │ ▲00:18 +0.41 ▼06:46 -0.25 ▲11:54 ...     │
+├──────────────────┴──────────────────────────────────────────┤
+│ Maré aproximada. Não serve p/ navegação.   Dados: Open-Meteo│
+└─────────────────────────────────────────────────────────────┘
+```
+Vento e maré usam o mesmo eixo de horas, alinhados na vertical.
+
+### 4.2 Tela 2: ondulação ✅ protótipo pronto
+
+Protótipo: `testes/tela2_ondulacao.py` → `testes/tela2.png`. Modelo fixado em `meteofrance_wave`.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Ondulação                                 dom 06/12  00:00  │
+├──────────────────┬──────────────────────────────────────────┤
+│ OCEÂNICAS        │  ↑   ↑   ↑   ↑  setas = para onde a onda │
+│ Itaipu·Itacoat.  │ 10s 10s 10s 10s  vai; período do swell   │
+│ 2.3 m            │ — altura total   -- swell                │
+│ 10 s  S  ↑       │ --- vermelho: limite 2,5 m (ressaca)     │
+│ swell / vento    │                                          │
+├──────────────────┼──────────────────────────────────────────┤
+│ BAÍA (aprox.)    │ — total  -- swell                        │
+│ 0.7 m  9 s S     │ mesma escala das oceânicas               │
+│ ≈ 29% oceânicas  │ 00  03  06  09  12  15  18  21           │
+├──────────────────┴──────────────────────────────────────────┤
+│ Baía: modelo aproximado (grade ~8 km).    Dados: Open-Meteo │
+└─────────────────────────────────────────────────────────────┘
+```
+- Altura ≥ 2,5 m fica em **vermelho**: o número grande e o trecho da curva.
+- As setas a cada 3 h apontam para onde a onda vai. O texto mostra de onde ela vem ("S"), como é costume no surfe.
+
+### 4.3 Tela 3: previsão do tempo 24 h ✅ protótipo pronto
+
+Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Niterói (-22,90 / -43,10).
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Tempo  Niterói                            dom 06/12  00:00  │
+├──────────────────┬──────────────────────────────────────────┤
+│ [ícone]  19°     │ ☁   ☁   ☁   ☁  ícones a cada 3 h         │
+│ Garoa            │ temperatura (curva), mín/máx marcados,   │
+│ mín 19°  máx 22° │ pontilhado no nascer e no pôr do sol     │
+│ chuva até 82%    ├──────────────────────────────────────────┤
+│ total 10 mm/24 h │ 0.8      0.5  3.0  2.2   mm a cada 3 h   │
+│ ☀ nasce 04:59    │ ▮▮▮▮▮▮▮▮▮▮▮▮ chance de chuva %            │
+│ ☾ põe   18:27    │ 00  03  06  09  12  15  18  21           │
+├──────────────────┴──────────────────────────────────────────┤
+│                                           Dados: Open-Meteo │
+└─────────────────────────────────────────────────────────────┘
+```
+- Barras de chance de chuva ≥ 60% em **vermelho**. As outras ficam brancas com borda preta.
+- **Ícones** desenhados com formas simples, para depois virarem bitmaps no firmware:
+  - sol amarelo (dia) ou lua amarela (noite, a partir de `is_day`);
+  - nuvem branca com contorno preto;
+  - pontos para garoa, riscos para chuva e raio vermelho para trovoada;
+  - 3 linhas para neblina.
+- `weather_code` (WMO) → ícone e descrição: `classificar()` no script.
+
+### 4.4 Implementação no aparelho
+
+- **Caminho A**: os `.bin` já vêm no formato da tela. O aparelho só copia para o driver.
+- **Caminho B**: framebuffer próprio de 400×300 a 2 bpp (**30 KB**) na RAM interna ou na PSRAM, com uma biblioteca de desenho mínima: linhas, retângulos, polilinhas, setas rotacionadas e texto com fontes bitmap com acentos. Não precisa de LVGL.
+- O driver do SSD2683 vem do firmware de referência, que tem licença MIT.
+
+---
+
+## 5. Botões e navegação
+
+| Botão | Ação |
+|---|---|
+| **Up** (GPIO39) | página anterior (3 → 2 → 1 → 3) |
+| **Down** (GPIO18) | próxima página (1 → 2 → 3 → 1) |
+| **BOOT** (GPIO0) | volta para a tela 1 |
+
+- O aperto do botão acorda o aparelho do deep sleep (ext1). A página é desenhada **a partir do cache**, sem Wi-Fi.
+- Cada troca leva **mais de 10 s** piscando. Se houver apertos durante a atualização, só a última página pedida é desenhada quando ela terminar.
+- Depois de ~5 min sem uso, ou no próximo ciclo de 6 h, volta sozinho para a tela 1.
+- A página atual fica guardada na memória RTC, que sobrevive ao deep sleep.
+- **Hora certa**: SNTP a cada atualização. Só serve para o cabeçalho ("atualizado HH:MM") e para o modo noite. O PCF8563 pode guardar a hora quando não houver Wi-Fi.
+- **Áudio** (ES8311, alto-falante) e **alarme do RTC** (GPIO5): não são usados neste projeto.
+
+---
+
+## 6. Energia
+
+- **GPIO17 (power hold)** precisa ser ativado logo no começo do boot. Ver no firmware de referência a polaridade e o momento corretos.
+- Gasto estimado por ciclo de 6 h: cerca de 3–5 s de Wi-Fi e HTTPS mais cerca de 10–15 s de atualização da tela. O consumo em deep sleep **não está documentado**. Medir com um multímetro ou USB meter.
+- **Uso: na bateria**, recarregada de vez em quando (decisão de 08/12/2026).
+- Bateria lida no GPIO4 por um divisor resistivo (relação a confirmar no esquema). A leitura serve para a proteção da §7, não para mostrar na tela.
+- **Sem nível de bateria na tela.** As imagens vêm prontas do servidor, que não sabe a carga do aparelho, então o indicador teria de ser desenhado pelo firmware. O critério era só fazer se bastasse um script Python, por isso a ideia foi descartada. Sinal de bateria acabando: a data e a hora no cabeçalho param de avançar (a tela e-ink mantém a última imagem mesmo sem energia).
+- Modos: "noite" sem atualizações entre 23h e 5h, configurável. Com a geração a cada 6 h, a tela da noite é a das 18:05 até a atualização das 06:20 (mantido de propósito). "Carregando", quando GPIO2/GPIO1 indicam carga, pode atualizar com mais frequência.
+
+---
+
+## 7. Robustez
+
+- Se o Wi-Fi ou a API falharem, a tela mostra os **dados em cache** (NVS) com a indicação "desatualizado há X h". Nova tentativa com backoff (5 min, 15 min, depois volta ao intervalo normal).
+- Watchdog e tempo limite total de 30 s no ciclo de atualização para não gastar bateria.
+- Proteção contra brownout com bateria fraca: não ligar o Wi-Fi abaixo de um certo nível, só mostrar o aviso de bateria.
+
+---
+
+## 8. Configuração (portal web)
+
+- Segurar Up+Down por 1 s faz o aparelho criar um AP `Note4C-Setup` e um servidor web em `192.168.4.1`.
+- **Caminho A**: campos de Wi-Fi, URL das imagens e intervalo de atualização. Pontos, unidades e limites ficam no script do servidor.
+- **Caminho B**: também os pontos (lat/lon), unidades (kn / km/h / m/s) e limites da cor vermelha.
+- Tudo salvo na NVS. Página em HTML simples guardada na flash.
+
+---
+
+## 9. Estrutura do projeto
+
+```
+note4c/
+├── PLANO.md
+├── testes/                   # protótipos Python (matplotlib) das telas
+│   ├── rosa_ventos.py        # rosa dos ventos 24 h          ✅
+│   ├── mare.py               # maré 24 h + preamar/baixa-mar  ✅
+│   ├── tela1_mare_vento.py   # tela 1 completa               ✅
+│   ├── tela2_ondulacao.py    # tela 2 completa               ✅
+│   └── tela3_tempo.py        # tela 3 completa               ✅
+├── servidor/                 # caminho A (§1.3)                          ✅
+│   ├── epd.py                # 4 cores + empacotamento 2 bpp
+│   ├── gerar_telas.py        # gera saida/tela1..3.bin + prévias + meta.json
+│   ├── test_epd.py           # testes do formato
+│   └── requirements.txt
+├── .github/workflows/telas.yml  # roda gerar_telas.py a cada 6 h → GitHub Pages
+└── firmware/                 # ESP-IDF
+    ├── CMakeLists.txt
+    ├── sdkconfig.defaults
+    ├── partitions.csv        # app + nvs + cache das telas
+    ├── main/
+    │   └── app_main.c        # máquina de estados: motivo do wake → ação → sleep
+    └── components/
+        ├── board/            # pinos, power hold, LED, botões, bateria
+        ├── epd_ssd2683/      # driver da tela (portado do firmware de referência)
+        ├── net/              # Wi-Fi, SNTP, HTTPS
+        ├── cache/            # guarda as 3 telas (A) ou os dados (B)
+        ├── ui/               # navegação entre as páginas
+        ├── config_portal/    # AP + servidor HTTP + NVS
+        ├── gfx/              # (só caminho B) framebuffer 2 bpp, primitivas, fontes
+        └── openmeteo/        # (só caminho B) URL, parse cJSON, extremos de maré
+```
+
+---
+
+## 10. Fases de implementação
+
+| # | Fase | Entregável / critério de pronto |
+|---|------|---------------------------------|
+| 0 | Protótipos das telas | ✅ Telas 1, 2 e 3 aprovadas (`testes/`) |
+| 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Workflow do GitHub Actions escrito, **falta publicar**: criar o repositório, ativar o Pages e rodar uma vez |
+| 1 | Preparação | ESP-IDF instalado, **backup completo dos 16 MB** da flash original, build do firmware de referência funcionando |
+| 2 | Hardware básico | Power hold OK, botões, LED, tela mostrando padrão de teste nas 4 cores (`0x00/0x55/0xAA/0xFF`, §1.2), leitura da bateria |
+| 3 | Imagem estática | Um `tela1.bin` embutido no firmware aparece certo na tela real; conferir se as fontes dão para ler (ajustar o limiar em `epd.quantizar()` ou o tamanho das fontes, se precisar) |
+| 4 | Rede | Note4C com Wi-Fi fixo no código baixa `meta.json` e os 3 `.bin` do GitHub Pages e mostra |
+| 5 | Navegação + sono | Botões trocam de página a partir do cache; deep sleep + wake por timer e botão; volta para a tela 1; comportamento offline |
+| 6 | Portal de configuração | AP + formulário + NVS (remove o Wi-Fi do código) |
+| 7 | Extras | Modo noite, medição de consumo e ajustes. Opcional: caminho B (desenho no aparelho) |
+
+O ponto de risco é a **fase 2**: entender o driver SSD2683, o power hold e o wake-up a partir do firmware de referência. O resto é ESP-IDF padrão.
+
+---
+
+## 11. Decisões
+
+Tomadas:
+- [x] Sem relógio nem despertador: só display de dados (06/12/2026).
+- [x] 3 telas, trocadas pelos botões: maré + vento, ondulação (baía e oceânicas), tempo 24 h.
+- [x] Pontos fixos: Baía de Guanabara, oceânicas de Niterói e Niterói em terra para o tempo (§3).
+- [x] Vento em nós (kn), onda e maré em metros.
+- [x] Visual dos protótipos matplotlib em `testes/` aprovado (todas as 3 telas).
+- [x] Caminho A primeiro (servidor desenha), §1.1.
+- [x] Intervalo de atualização: 6 h (08/12/2026). A faixa da "hora atual" e a janela de 24 h são as do momento da geração, então podem estar até 6 h atrasadas (aceito).
+- [x] Hospedagem: GitHub Actions + Pages, repositório **público** (o Pages gratuito exige repositório público). Commit automático a cada 59 dias para o cron não ser desativado (08/12/2026).
+- [x] Na bateria, recarregada de vez em quando. Sem nível de bateria na tela (§6).
+- [x] Modo noite mantido (23h às 5h), mesmo pulando a atualização das 00:20.
+
+- [x] Repositório no GitHub: `weather-display`. A Note4C baixa de `https://<usuario>.github.io/weather-display/telaN.bin` (08/12/2026).
+- [x] Firmware: **projeto novo**, copiando do firmware de referência (MIT, mantendo o aviso de copyright) só o driver da tela, a inicialização de energia e os pinos. Antes, na fase 1, gravar o firmware de referência sem mudanças para ter uma base que funciona e servir de comparação (08/12/2026).
+
+Em aberto: nenhuma decisão pendente. Pontos que só se resolvem com o aparelho estão marcados como "não documentado" ou "a confirmar" nas §0 e §6.
