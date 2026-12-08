@@ -56,7 +56,34 @@ Também há um conector de expansão de 6 pinos (3V3, GND, TX, RX, GPIO, GPIO), 
   - Pelo navegador (Chrome/Edge): <https://zectrix.com/en/firmware-updater.html>.
   - Ou: `python -m esptool --chip esp32s3 --port <porta> --baud 460800 write-flash 0x0 <arquivo>.bin`.
 - Projetos da comunidade para NOTE4C, úteis como exemplo (licenças segundo a wiki, não conferidas): `alexclmy/paperwake` (despertador, MIT, ESP-IDF 6.x), `eyaeya/today-is-friday` (MIT, usa o PCF8563), `DennisGaida/fourcolor-eink-firmware` (MIT, ESP-IDF 6.0), `fiedoruk/emini-home` (MIT). Evitar copiar código de projetos GPL/AGPL (`filippocobelli/zaino`, `LitoMore/trmnl-firmware`, `varanu5/...-tesserae-client`).
-- Tabela de partições oficial da NOTE4C: **não documentada**. Ler a do repositório de referência.
+- Tabela de partições oficial da NOTE4C: não documentada na wiki. **Lida do backup da flash original** (08/12/2026):
+
+  | Nome | Tipo | Subtipo | Offset | Tamanho |
+  |---|---|---|---|---|
+  | nvs | data | nvs | 0x9000 | 16 KB |
+  | otadata | data | ota | 0xd000 | 8 KB |
+  | phy_init | data | phy | 0xf000 | 4 KB |
+  | ota_0 | app | ota_0 | 0x20000 | 4032 KB |
+  | ota_1 | app | ota_1 | 0x410000 | 4032 KB |
+  | assets | data | spiffs | 0x800000 | 8 MB |
+
+### 0.2.1 Backup da flash original
+
+- Arquivo: `backup/note4c_flash_original_16MB.bin` (16.777.216 bytes), lido em 08/12/2026 com `esptool read-flash 0 ALL` na COM4 e conferido com `verify-flash` (digest igual).
+- SHA-256: `1b6f2663e20651622a4a724b0ed67b9b779b5b6d5e8fe9dba48bab18e65f6d34`.
+- **Fica fora do git** (`.gitignore`): pode conter senhas de Wi-Fi e dados do aparelho na NVS. Guardar uma cópia fora deste PC.
+- Para restaurar: `python -m esptool --chip esp32s3 --port COM4 --baud 460800 write-flash 0x0 backup/note4c_flash_original_16MB.bin`.
+- Chip confirmado pelo esptool: ESP32-S3 (QFN56) rev. v0.2, PSRAM 8 MB embutida, flash 16 MB quad 3,3 V, USB-Serial/JTAG nativa.
+
+### 0.2.2 Ambiente de desenvolvimento (Windows)
+
+- **ESP-IDF v6.0.0** instalado com o EIM (`winget install Espressif.EIM-CLI`, depois `eim install -i v6.0 -t esp32s3`): framework em `C:\esp\v6.0\esp-idf`, ferramentas em `C:\Espressif\tools`.
+- Para usar num PowerShell: `. C:\Espressif\tools\Microsoft.v6.0.PowerShell_profile.ps1`. O instalador também criou um atalho na área de trabalho com o ambiente já ativado.
+- ⚠️ O **Smart App Control** do Windows 11 está ligado e bloqueia o `compote.exe` (gerenciador de componentes). O build não precisa dele: usa `python -m idf_component_manager`, que funciona. Se aparecer outro executável bloqueado, é essa a causa.
+- Firmware de referência clonado em `referencia/youn-ink-fourcolor-firmware` (branch `2bp`, commit `8907e59` de 24/09/2026), fora do git. O `dependencies.lock` dele pede ESP-IDF 6.0.0, e a tela de 4 cores já é o padrão do Kconfig. O `build_windows.ps1` do repositório é do ambiente do autor (`D:\Espressif`, IDF 5.5.2): usar `idf.py` direto.
+- Wi-Fi no firmware de referência: usa as redes salvas na NVS (namespace `wifi`). Se não houver, cria a rede aberta `ZecTrix-A0DD` (sufixo = final do MAC) com a página de configuração em http://192.168.4.1. O aparelho veio **sem nenhuma rede salva**. `idf.py flash` não apaga a NVS.
+- Log da serial: abrir a COM4 a 115200 com DTR e RTS em 0 para não reiniciar o chip. Para ver o boot, reiniciar antes com `esptool --after hard-reset chip-id`. O log mostra a `device_key` do aparelho: não publicar logs inteiros.
+- Porta serial da Note4C neste PC: **COM4**.
 
 ### 0.3 Modo de download (bootloader)
 
@@ -386,7 +413,7 @@ note4c/
 |---|------|---------------------------------|
 | 0 | Protótipos das telas | ✅ Telas 1, 2 e 3 aprovadas (`testes/`) |
 | 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Publicado em 08/12/2026: repositório [`arthurhbruno/weather-display`](https://github.com/arthurhbruno/weather-display), telas em <https://arthurhbruno.github.io/weather-display/> (`tela1.bin`…`tela3.bin`, `meta.json`, prévias) |
-| 1 | Preparação | ESP-IDF instalado, **backup completo dos 16 MB** da flash original, build do firmware de referência funcionando |
+| 1 | Preparação | ✅ (08/12/2026) ESP-IDF 6.0.0 instalado (§0.2.2), **backup completo dos 16 MB** conferido (§0.2.1), firmware de referência compilado e gravado (`idf.py -p COM4 flash`, app de 2,8 MB): boota, atualiza a tela (~20 s) e entra no modo de configuração do Wi-Fi |
 | 2 | Hardware básico | Power hold OK, botões, LED, tela mostrando padrão de teste nas 4 cores (`0x00/0x55/0xAA/0xFF`, §1.2), leitura da bateria |
 | 3 | Imagem estática | Um `tela1.bin` embutido no firmware aparece certo na tela real; conferir se as fontes dão para ler (ajustar o limiar em `epd.quantizar()` ou o tamanho das fontes, se precisar) |
 | 4 | Rede | Note4C com Wi-Fi fixo no código baixa `meta.json` e os 3 `.bin` do GitHub Pages e mostra |

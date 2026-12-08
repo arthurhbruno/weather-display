@@ -1,3 +1,7 @@
 __pycache__/
 servidor/saida/
 site/
+# Backup da flash original: pode conter senhas de Wi-Fi e dados do aparelho (NVS)
+backup/
+# Firmware de referência (repositório próprio, só para consulta e build da fase 1)
+referencia/
