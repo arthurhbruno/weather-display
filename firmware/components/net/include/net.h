@@ -11,6 +11,10 @@
 // portal). Precisa de nvs_flash_init() antes. Espera o IP até timeout_ms.
 esp_err_t net_wifi_connect(uint32_t timeout_ms);
 
+// Acerta o relógio do sistema por SNTP (precisa da conexão). O relógio continua
+// contando durante o deep sleep.
+esp_err_t net_sync_time(uint32_t timeout_ms);
+
 // Desliga o rádio. Pode ser chamada mesmo se a conexão falhou.
 void net_wifi_disconnect(void);
 

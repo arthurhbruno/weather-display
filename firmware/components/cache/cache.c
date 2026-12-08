@@ -126,6 +126,35 @@ esp_err_t cache_concluir(int tela, const char *sha)
     return gravar_sha(tela, sha);
 }
 
+int64_t cache_gerado(void)
+{
+    nvs_handle_t h;
+    int64_t v = 0;
+    if (nvs_open("cache", NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_i64(h, "gerado", &v);
+        nvs_close(h);
+    }
+    return v;
+}
+
+esp_err_t cache_gravar_gerado(int64_t gerado)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("cache", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    int64_t atual = 0;
+    if (nvs_get_i64(h, "gerado", &atual) != ESP_OK || atual != gerado) {
+        err = nvs_set_i64(h, "gerado", gerado);
+        if (err == ESP_OK) {
+            err = nvs_commit(h);
+        }
+    }
+    nvs_close(h);
+    return err;
+}
+
 esp_err_t cache_ler(int tela, uint8_t *buf, size_t len)
 {
     if (!cache_valida(tela)) {

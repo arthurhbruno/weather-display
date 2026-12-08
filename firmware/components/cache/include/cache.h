@@ -24,5 +24,10 @@ esp_err_t cache_comecar(int tela);
 esp_err_t cache_escrever(int tela, const uint8_t *dados, size_t len);
 esp_err_t cache_concluir(int tela, const char *sha);
 
+// Hora em que o servidor gerou as telas do cache (segundos desde 1970, UTC),
+// guardada na NVS. 0 se desconhecida.
+int64_t cache_gerado(void);
+esp_err_t cache_gravar_gerado(int64_t gerado);
+
 // Lê a tela inteira (30.000 bytes) para buf.
 esp_err_t cache_ler(int tela, uint8_t *buf, size_t len);

@@ -123,8 +123,8 @@ Normalmente não precisa: o computador conecta direto pela USB. Se precisar:
 ```
 
 O aparelho passa quase todo o tempo em **deep sleep**. Ele acorda por um destes dois motivos:
-- **Timer** (a cada 6 h, configurável): baixa os dados das 3 telas e redesenha a página atual. No caminho A, acordar uns 15 min depois da geração no servidor (00:20, 06:20, 12:20, 18:20), para dar margem ao atraso do cron do GitHub.
-- **Botão** (BOOT/GPIO0, Up/GPIO39, Down/GPIO18): troca de página usando o cache. Não liga o Wi-Fi.
+- **Timer**: baixa as telas novas e desenha a tela 1. Acorda 15 min depois da geração no servidor, para dar margem ao atraso do cron do GitHub: **06:20, 12:20 e 18:20** (`firmware/main/agenda.c`). As 00:20 ficam de fora pelo modo noite (§6). Se o servidor ainda não gerou as telas do horário, tenta de novo a cada 15 min, até 4 vezes (§7). O timer também serve para voltar para a tela 1 depois de 5 min (§5).
+- **Botão** (BOOT/GPIO0 ou Down/GPIO18; Up não acorda, §5): troca de página usando o cache. Não liga o Wi-Fi.
 
 ### 1.1 Quem desenha as telas
 
@@ -343,13 +343,15 @@ Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Nite
 | **Up** (GPIO39) | página anterior (3 → 2 → 1 → 3) |
 | **Down** (GPIO18) | próxima página (1 → 2 → 3 → 1) |
 | **BOOT** (GPIO0) | volta para a tela 1 |
+| **BOOT segurado 2 s** | atualiza agora pelo Wi-Fi (LED aceso enquanto baixa) e mostra a tela 1 |
 
-- O aperto do botão acorda o aparelho do deep sleep (ext1). A página é desenhada **a partir do cache**, sem Wi-Fi.
+- O aperto do botão acorda o aparelho do deep sleep (ext1). A página é desenhada **a partir do cache**, sem Wi-Fi. O LED pisca a cada aperto.
 - **Só BOOT e Down acordam o aparelho** (testado na fase 2). O GPIO39 (Up) não é pino RTC e não pode acordar o ESP32-S3 do deep sleep. Com o aparelho dormindo, Up não faz nada. Ele só funciona na janela em que o aparelho está acordado.
-- Cada troca leva **mais de 10 s** piscando. Se houver apertos durante a atualização, só a última página pedida é desenhada quando ela terminar.
-- Depois de ~5 min sem uso, ou no próximo ciclo de 6 h, volta sozinho para a tela 1.
-- A página atual fica guardada na memória RTC, que sobrevive ao deep sleep.
-- **Hora certa**: SNTP a cada atualização. Só serve para o cabeçalho ("atualizado HH:MM") e para o modo noite. O PCF8563 pode guardar a hora quando não houver Wi-Fi.
+- O desenho só começa **1 s depois do último aperto**: Down, Down rápido vai direto da tela 1 para a 3, sem desenhar a 2. O desenho leva ~16 s, numa tarefa separada. Apertos durante o desenho não se perdem: quando ele termina, desenha a última página pedida.
+- Acordado, o aparelho fica **30 s** esperando outro aperto depois do último, e então volta a dormir.
+- Fora da tela 1, o timer acorda o aparelho depois de **5 min** para voltar para ela.
+- A página atual, a página desenhada e o próximo horário ficam na memória RTC, que sobrevive ao deep sleep (`firmware/main/app_main.c`).
+- **Hora certa**: SNTP a cada atualização (`pool.ntp.org`, fuso fixo UTC−3). Serve para a agenda e para a moldura vermelha; a hora do cabeçalho vem pronta do servidor. Entre as atualizações, o relógio interno do ESP32-S3 continua contando no deep sleep. O PCF8563 não é usado.
 - **Áudio** (ES8311, alto-falante) e **alarme do RTC** (GPIO5): não são usados neste projeto.
 
 ---
@@ -367,9 +369,13 @@ Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Nite
 
 ## 7. Robustez
 
-- Se o Wi-Fi ou a API falharem, a tela mostra os **dados em cache** (NVS) com a indicação "desatualizado há X h". Nova tentativa com backoff (5 min, 15 min, depois volta ao intervalo normal).
-- Watchdog e tempo limite total de 30 s no ciclo de atualização para não gastar bateria.
-- Proteção contra brownout com bateria fraca: não ligar o Wi-Fi abaixo de um certo nível, só mostrar o aviso de bateria.
+Implementado na fase 5 (`firmware/main/app_main.c` e `atualizar.c`):
+- **Sem Wi-Fi ou sem servidor**: a tela continua mostrando as telas do cache. Nova tentativa em 5 min, depois em 15 min, depois só no próximo horário da agenda.
+- **Servidor atrasado** (o `gerado_em` do `meta.json` é anterior ao horário): nova tentativa a cada 15 min, até 4 vezes.
+- **Telas desatualizadas**: se, 75 min depois de um horário da agenda, o cache ainda não tem as telas desse horário, a tela ganha uma **moldura vermelha** de 4 px. Ela some quando chegam telas novas. A data e a hora no cabeçalho dizem de quando são os dados.
+- **Tempo limite**: 20 s para conectar, 60 s no total com o Wi-Fi ligado. Uma tela só entra no cache depois de baixada inteira (SHA-256 gravado por último).
+- **Bateria fraca**: abaixo de 3,45 V e fora do carregador, não liga o Wi-Fi. A navegação pelo cache continua funcionando.
+- **Servidor** (`testes/openmeteo.py`): cada busca no Open-Meteo tenta 5 vezes em até ~2 min antes de desistir. Um 503 passageiro derrubava a geração inteira, e as telas ficavam velhas até a próxima execução.
 
 ---
 
@@ -392,7 +398,9 @@ note4c/
 │   ├── mare.py               # maré 24 h + preamar/baixa-mar  ✅
 │   ├── tela1_mare_vento.py   # tela 1 completa               ✅
 │   ├── tela2_ondulacao.py    # tela 2 completa               ✅
-│   └── tela3_tempo.py        # tela 3 completa               ✅
+│   ├── tela3_tempo.py        # tela 3 completa               ✅
+│   ├── estilo.py             # tamanhos de texto, cabeçalho e rodapé comuns
+│   └── openmeteo.py          # busca no Open-Meteo com novas tentativas
 ├── servidor/                 # caminho A (§1.3)                          ✅
 │   ├── epd.py                # 4 cores + empacotamento 2 bpp
 │   ├── gerar_telas.py        # gera saida/tela1..3.bin + prévias + meta.json
@@ -404,13 +412,14 @@ note4c/
     ├── sdkconfig.defaults
     ├── partitions.csv        # app + nvs + cache das telas
     ├── main/
-    │   └── app_main.c        # máquina de estados: motivo do wake → ação → sleep
+    │   ├── app_main.c        # motivo do wake → botões / atualização → sleep  ✅
+    │   ├── agenda.c          # horários de acordar e checagem do gerado_em  ✅
+    │   └── atualizar.c       # meta.json → baixa as telas que mudaram       ✅
     └── components/
         ├── board/            # pinos, power hold, LED, botões, bateria, sono   ✅
         ├── epd_ssd2683/      # driver da tela (portado do firmware de referência) ✅
-        ├── net/              # Wi-Fi (rede da NVS) e HTTPS                    ✅
-        ├── cache/            # as 3 telas na flash + SHA-256 na NVS            ✅
-        ├── ui/               # navegação entre as páginas
+        ├── net/              # Wi-Fi (rede da NVS), HTTPS e SNTP              ✅
+        ├── cache/            # as 3 telas na flash + SHA-256 e gerado_em na NVS ✅
         ├── config_portal/    # AP + servidor HTTP + NVS
         ├── gfx/              # (só caminho B) framebuffer 2 bpp, primitivas, fontes
         └── openmeteo/        # (só caminho B) URL, parse cJSON, extremos de maré
@@ -428,9 +437,9 @@ note4c/
 | 2 | Hardware básico | ✅ (08/12/2026) Firmware próprio em `firmware/` (componentes `board` e `epd_ssd2683`). Padrão de teste nas 4 cores na ordem e orientação certas (preto, branco, amarelo, vermelho da esquerda para a direita). Atualização da tela em 16–22 s. Os 3 botões e o LED funcionam. Deep sleep com despertar pelo timer, por BOOT e por Down (Up não acorda, §5). Power hold funciona na bateria. Bateria e estado de carga são lidos. Pendente: confirmar o desligamento por software na bateria (§6) |
 | 3 | Imagem estática | ✅ (08/12/2026) As 3 telas publicadas foram embutidas no firmware (`firmware/main/telas/`). No aparelho, Down/Up/BOOT trocam de tela, e o aparelho dorme sem timer depois de 2 min. Cores ótimas, nada cortado. O texto estava legível mas pixelado, então a renderização do servidor mudou para "sem antialiasing + hinting nativo" (§1.3), o que deixou o texto muito mais nítido. A grade da rosa dos ventos virou um pontilhado espaçado |
 | 4 | Rede | ✅ (08/12/2026) A rede vem da NVS (configurada na fase 1), sem Wi-Fi fixo no código. Ao ligar, ou com BOOT segurado 2 s, baixa o `meta.json` e só as telas cujo SHA-256 mudou, grava no cache (§0.2) e mostra. Tempos: ~3 s até ter IP (quase tudo é DHCP), ~1,5 s por arquivo HTTPS, 8,9 s para baixar as 3 telas e 5,8 s quando nada mudou. A navegação lê do cache |
-| 5 | Navegação + sono | Botões trocam de página a partir do cache; deep sleep + wake por timer e botão; volta para a tela 1; comportamento offline |
-| 6 | Portal de configuração | AP + formulário + NVS (remove o Wi-Fi do código) |
-| 7 | Extras | Modo noite, medição de consumo e ajustes. Opcional: caminho B (desenho no aparelho) |
+| 5 | Navegação + sono | ✅ (08/12/2026) Agenda 06:20/12:20/18:20 com modo noite, backoff e novas tentativas se o servidor atrasar, moldura vermelha nas telas desatualizadas, bateria fraca sem Wi-Fi (§1, §5, §7). Testado na Note4C: ao ligar, atualiza (5,9 s sem telas novas) e programa a próxima atualização; os botões navegam pelo cache; Down, Down rápido vai direto para a tela 3; apertos durante o desenho são atendidos no fim; volta para a tela 1 depois de 5 min. Revisão do texto das telas: mínimo de 9 px e sem negrito, testado com folhas de fontes no aparelho (§1.3). Ainda não visto com o monitor serial: a atualização pelo timer e a moldura vermelha |
+| 6 | Portal de configuração | AP + formulário + NVS, gravando a rede nas chaves `ssid`/`password` do namespace `wifi` |
+| 7 | Extras | Medição de consumo e ajustes (DHCP mais rápido ou IP fixo, desligamento por software). Opcional: caminho B (desenho no aparelho) |
 
 O ponto de risco era a **fase 2** (driver SSD2683, power hold e wake-up), que já foi superada. O resto é ESP-IDF padrão.
 

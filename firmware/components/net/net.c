@@ -9,6 +9,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -117,6 +118,20 @@ esp_err_t net_wifi_connect(uint32_t timeout_ms)
     }
     ESP_LOGE(TAG, "não conectou (%s)", (b & BIT_FALHA) ? "falhou" : "tempo esgotado");
     return ESP_FAIL;
+}
+
+esp_err_t net_sync_time(uint32_t timeout_ms)
+{
+    esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    esp_err_t err = esp_netif_sntp_init(&cfg);
+    if (err == ESP_OK) {
+        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(timeout_ms));
+        esp_netif_sntp_deinit();
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "SNTP: %s", esp_err_to_name(err));
+    }
+    return err;
 }
 
 void net_wifi_disconnect(void)
