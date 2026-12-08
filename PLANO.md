@@ -385,7 +385,7 @@ note4c/
 | # | Fase | Entregável / critério de pronto |
 |---|------|---------------------------------|
 | 0 | Protótipos das telas | ✅ Telas 1, 2 e 3 aprovadas (`testes/`) |
-| 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Workflow do GitHub Actions escrito, **falta publicar**: criar o repositório, ativar o Pages e rodar uma vez |
+| 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Publicado em 08/12/2026: repositório [`arthurhbruno/weather-display`](https://github.com/arthurhbruno/weather-display), telas em <https://arthurhbruno.github.io/weather-display/> (`tela1.bin`…`tela3.bin`, `meta.json`, prévias) |
 | 1 | Preparação | ESP-IDF instalado, **backup completo dos 16 MB** da flash original, build do firmware de referência funcionando |
 | 2 | Hardware básico | Power hold OK, botões, LED, tela mostrando padrão de teste nas 4 cores (`0x00/0x55/0xAA/0xFF`, §1.2), leitura da bateria |
 | 3 | Imagem estática | Um `tela1.bin` embutido no firmware aparece certo na tela real; conferir se as fontes dão para ler (ajustar o limiar em `epd.quantizar()` ou o tamanho das fontes, se precisar) |
