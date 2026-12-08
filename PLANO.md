@@ -67,6 +67,11 @@ Também há um conector de expansão de 6 pinos (3V3, GND, TX, RX, GPIO, GPIO), 
   | ota_1 | app | ota_1 | 0x410000 | 4032 KB |
   | assets | data | spiffs | 0x800000 | 8 MB |
 
+  O nosso firmware usa a mesma tabela. Ele guarda:
+  - **as 3 telas** nos **últimos 128 KB da `assets`** (32 KB por tela, gravação direta, sem sistema de arquivos). O firmware de referência usa o começo da partição, e gravá-lo de novo regrava a partição;
+  - **o SHA-256 de cada tela** na NVS (namespace `cache`);
+  - **a rede Wi-Fi** na NVS (namespace `wifi`, chaves `ssid`/`password`, `ssid1`/`password1`…), no mesmo formato do firmware de referência. Por isso ele aproveita a rede configurada na fase 1.
+
 ### 0.2.1 Backup da flash original
 
 - Arquivo: `backup/note4c_flash_original_16MB.bin` (16.777.216 bytes), lido em 08/12/2026 com `esptool read-flash 0 ALL` na COM4 e conferido com `verify-flash` (digest igual).
@@ -401,8 +406,8 @@ note4c/
     └── components/
         ├── board/            # pinos, power hold, LED, botões, bateria, sono   ✅
         ├── epd_ssd2683/      # driver da tela (portado do firmware de referência) ✅
-        ├── net/              # Wi-Fi, SNTP, HTTPS
-        ├── cache/            # guarda as 3 telas (A) ou os dados (B)
+        ├── net/              # Wi-Fi (rede da NVS) e HTTPS                    ✅
+        ├── cache/            # as 3 telas na flash + SHA-256 na NVS            ✅
         ├── ui/               # navegação entre as páginas
         ├── config_portal/    # AP + servidor HTTP + NVS
         ├── gfx/              # (só caminho B) framebuffer 2 bpp, primitivas, fontes
@@ -420,7 +425,7 @@ note4c/
 | 1 | Preparação | ✅ (08/12/2026) ESP-IDF 6.0.0 instalado (§0.2.2), **backup completo dos 16 MB** conferido (§0.2.1), firmware de referência compilado e gravado (`idf.py -p COM4 flash`, app de 2,8 MB): boota, atualiza a tela (~20 s) e entra no modo de configuração do Wi-Fi |
 | 2 | Hardware básico | ✅ (08/12/2026) Firmware próprio em `firmware/` (componentes `board` e `epd_ssd2683`). Padrão de teste nas 4 cores na ordem e orientação certas (preto, branco, amarelo, vermelho da esquerda para a direita). Atualização da tela em 16–22 s. Os 3 botões e o LED funcionam. Deep sleep com despertar pelo timer, por BOOT e por Down (Up não acorda, §5). Power hold funciona na bateria. Bateria e estado de carga são lidos. Pendente: confirmar o desligamento por software na bateria (§6) |
 | 3 | Imagem estática | ✅ (08/12/2026) As 3 telas publicadas foram embutidas no firmware (`firmware/main/telas/`). No aparelho, Down/Up/BOOT trocam de tela, e o aparelho dorme sem timer depois de 2 min. Cores ótimas, nada cortado. O texto estava legível mas pixelado, então a renderização do servidor mudou para "sem antialiasing + hinting nativo" (§1.3), o que deixou o texto muito mais nítido. A grade da rosa dos ventos virou um pontilhado espaçado |
-| 4 | Rede | Note4C com Wi-Fi fixo no código baixa `meta.json` e os 3 `.bin` do GitHub Pages e mostra |
+| 4 | Rede | ✅ (08/12/2026) A rede vem da NVS (configurada na fase 1), sem Wi-Fi fixo no código. Ao ligar, ou com BOOT segurado 2 s, baixa o `meta.json` e só as telas cujo SHA-256 mudou, grava no cache (§0.2) e mostra. Tempos: ~3 s até ter IP (quase tudo é DHCP), ~1,5 s por arquivo HTTPS, 8,9 s para baixar as 3 telas e 5,8 s quando nada mudou. A navegação lê do cache |
 | 5 | Navegação + sono | Botões trocam de página a partir do cache; deep sleep + wake por timer e botão; volta para a tela 1; comportamento offline |
 | 6 | Portal de configuração | AP + formulário + NVS (remove o Wi-Fi do código) |
 | 7 | Extras | Modo noite, medição de consumo e ajustes. Opcional: caminho B (desenho no aparelho) |
