@@ -32,6 +32,9 @@ AMARELO = "#FFFF00"
 
 LIMITE_RAJADA = 20  # kn, acima disso fica vermelho (PLANO.md §4)
 HORAS = 24
+# Pontilhado espaçado (~1 px aceso a cada 4). Sem antialiasing, o ":" padrão em linha
+# fina vira uma linha contínua e grossa na tela.
+PONTILHADO = (0, (1, 4))
 DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 PONTOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
@@ -76,7 +79,7 @@ def desenhar_rosa(fig, vel, dirc):
     ax.set_ylim(0, max(base.max(), 1) * 1.05)
     ax.set_yticks([])
     ax.tick_params(pad=-3)
-    ax.grid(color=PRETO, linewidth=0.3, linestyle=":")
+    ax.grid(color=PRETO, linewidth=0.5, linestyle=PONTILHADO)
     ax.spines["polar"].set_color(PRETO)
     ax.spines["polar"].set_linewidth(0.6)
 
@@ -113,7 +116,7 @@ def desenhar_mare(fig, tempos, nivel):
         ys = np.interp(xs, x, nivel)
 
     ax.axvspan(0, 1, color=AMARELO, lw=0, zorder=0)  # hora atual
-    ax.axhline(0, color=PRETO, lw=0.4, ls=":", zorder=1)
+    ax.axhline(0, color=PRETO, lw=0.5, ls=PONTILHADO, zorder=1)
     ax.plot(xs, ys, color=PRETO, lw=1.2, zorder=3)
 
     # extremos(): índices da série completa → converte para horas desde agora

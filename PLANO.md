@@ -153,12 +153,14 @@ Fonte: `main/rawdraw/rawdraw.h`, `rawdraw.cc` e `boards/zectrix-s3-epaper-4.2/cu
 - `servidor/test_epd.py`: confere a ordem dos bits e os bytes de cor sólida contra o firmware.
 - `.github/workflows/telas.yml`: roda a cada 6 h (00:05, 06:05, 12:05 e 18:05, horário de Brasília) e publica no GitHub Pages. Um segundo job cria um commit vazio quando o último commit tem 59 dias ou mais, porque o GitHub desativa os workflows agendados de repositórios públicos depois de 60 dias sem atividade.
 
-Como as 4 cores são escolhidas:
-- O **antialiasing fica ligado**. Sem ele, textos de 5–6 pt perdem pontos e dois-pontos ("18:27" vira "18 27").
-- **Pixel sem cor (cinza)** só vira preto ou branco: preto se o brilho for < 200. O limiar alto puxa as bordas para a tinta.
-- **Pixel com cor** vai para a cor mais próxima das 4. Sem essa separação, a borda cinza de texto preto às vezes virava amarelo.
+Como as telas são renderizadas e as 4 cores escolhidas (revisto na fase 3, testado na Note4C):
+- **Antialiasing desligado** (texto, linhas e áreas). A tela não mostra cinza. Com o antialiasing ligado, cortar as bordas suavizadas para preto ou branco deixava a espessura dos traços das letras irregular, e o texto ficava "pixelado" no aparelho.
+- **Hinting nativo da fonte com `text.hinting_factor` = 1.** Encaixa as letras na grade de pixels nos dois eixos, o que deixa o texto de 5–6 pt nítido e legível, inclusive o vermelho. O `force_autohint` deixava o espaçamento entre letras irregular. Efeito colateral aceito: os títulos grandes em negrito saem com traço fino.
+- **Linhas pontilhadas finas** usam o padrão espaçado `(0, (1, 4))`. Sem antialiasing, o `":"` padrão vira uma linha contínua e grossa.
+- **Pixel sem cor (cinza)** só vira preto ou branco: preto se o brilho for < 128.
+- **Pixel com cor** vai para a cor mais próxima das 4.
 - **Sem dithering.**
-- Ainda a conferir na tela real: se textos de 5 pt dão para ler, principalmente os vermelhos.
+- As configurações ficam em `RENDER` e `LIMIAR_PRETO`, em `servidor/gerar_telas.py`. Os protótipos de `testes/` rodados sozinhos continuam com antialiasing, porque servem só para ver o layout.
 
 ---
 
@@ -417,7 +419,7 @@ note4c/
 | 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Publicado em 08/12/2026: repositório [`arthurhbruno/weather-display`](https://github.com/arthurhbruno/weather-display), telas em <https://arthurhbruno.github.io/weather-display/> (`tela1.bin`…`tela3.bin`, `meta.json`, prévias) |
 | 1 | Preparação | ✅ (08/12/2026) ESP-IDF 6.0.0 instalado (§0.2.2), **backup completo dos 16 MB** conferido (§0.2.1), firmware de referência compilado e gravado (`idf.py -p COM4 flash`, app de 2,8 MB): boota, atualiza a tela (~20 s) e entra no modo de configuração do Wi-Fi |
 | 2 | Hardware básico | ✅ (08/12/2026) Firmware próprio em `firmware/` (componentes `board` e `epd_ssd2683`). Padrão de teste nas 4 cores na ordem e orientação certas (preto, branco, amarelo, vermelho da esquerda para a direita). Atualização da tela em 16–22 s. Os 3 botões e o LED funcionam. Deep sleep com despertar pelo timer, por BOOT e por Down (Up não acorda, §5). Power hold funciona na bateria. Bateria e estado de carga são lidos. Pendente: confirmar o desligamento por software na bateria (§6) |
-| 3 | Imagem estática | Um `tela1.bin` embutido no firmware aparece certo na tela real; conferir se as fontes dão para ler (ajustar o limiar em `epd.quantizar()` ou o tamanho das fontes, se precisar) |
+| 3 | Imagem estática | ✅ (08/12/2026) As 3 telas publicadas foram embutidas no firmware (`firmware/main/telas/`). No aparelho, Down/Up/BOOT trocam de tela, e o aparelho dorme sem timer depois de 2 min. Cores ótimas, nada cortado. O texto estava legível mas pixelado, então a renderização do servidor mudou para "sem antialiasing + hinting nativo" (§1.3), o que deixou o texto muito mais nítido. A grade da rosa dos ventos virou um pontilhado espaçado |
 | 4 | Rede | Note4C com Wi-Fi fixo no código baixa `meta.json` e os 3 `.bin` do GitHub Pages e mostra |
 | 5 | Navegação + sono | Botões trocam de página a partir do cache; deep sleep + wake por timer e botão; volta para a tela 1; comportamento offline |
 | 6 | Portal de configuração | AP + formulário + NVS (remove o Wi-Fi do código) |

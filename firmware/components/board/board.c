@@ -215,7 +215,11 @@ void board_deep_sleep(uint32_t seconds)
     if (seconds > 0) {
         esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
     }
-    ESP_LOGI(TAG, "sono profundo por %lu s (ou até BOOT/DOWN)", (unsigned long)seconds);
+    if (seconds > 0) {
+        ESP_LOGI(TAG, "sono profundo por %lu s (ou até BOOT/DOWN)", (unsigned long)seconds);
+    } else {
+        ESP_LOGI(TAG, "sono profundo até BOOT/DOWN");
+    }
     vTaskDelay(pdMS_TO_TICKS(300));  // deixa o log sair pela USB antes de ela sumir
     esp_deep_sleep_start();
 }

@@ -33,9 +33,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import epd  # noqa: E402
 
-# O antialiasing fica LIGADO de propósito. Desligado, textos de 5–6 pt perdem pontos
-# e dois-pontos ("18:27" vira "18 27"). As bordas suavizadas são resolvidas
-# depois em epd.quantizar(), que manda o cinza para preto ou branco.
+# Renderização para a tela de 4 cores (testada na Note4C na fase 3):
+#  - sem antialiasing: a tela não mostra cinza, e cortar as bordas suavizadas para
+#    preto ou branco deixava os traços das letras com espessura irregular;
+#  - hinting nativo da fonte com hinting_factor 1: encaixa as letras na grade de
+#    pixels nos dois eixos, o que deixa o texto pequeno nítido e com espaçamento
+#    regular. O force_autohint deixava o espaçamento entre letras irregular.
+# Sem antialiasing, linhas pontilhadas finas (":") viram linhas contínuas. Nas telas,
+# usar um pontilhado espaçado, como (0, (1, 4)).
+RENDER = {
+    "text.antialiased": False,
+    "lines.antialiased": False,
+    "patch.antialiased": False,
+    "text.hinting": "no_autohint",
+    "text.hinting_factor": 1,
+}
+# Sem antialiasing quase não há cinza; o que houver vira preto só se for escuro.
+LIMIAR_PRETO = 128
 
 
 def tela1():
@@ -78,7 +92,8 @@ def main():
 
     for nome, gerar in TELAS.items():
         try:
-            rgba = renderizar(gerar())
+            with matplotlib.rc_context(RENDER):
+                rgba = renderizar(gerar())
         except Exception as e:  # uma tela com erro não derruba as outras
             print(f"{nome}: ERRO {e!r}")
             falhas += 1
@@ -86,7 +101,7 @@ def main():
 
         rgb = rgba[..., :3].astype(np.int32)
         puros = (np.abs(rgb[:, :, None, :] - epd.PALETA[None, None]).sum(-1) == 0).any(-1)
-        codigos = epd.quantizar(rgba)
+        codigos = epd.quantizar(rgba, limiar_preto=LIMIAR_PRETO)
         dados = epd.empacotar(codigos)
 
         # Confere o caminho de volta: o .bin tem que reproduzir os mesmos pixels
