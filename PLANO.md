@@ -77,7 +77,7 @@ Também há um conector de expansão de 6 pinos (3V3, GND, TX, RX, GPIO, GPIO), 
 
 ### 0.2.2 Ambiente de desenvolvimento (Windows)
 
-- **ESP-IDF v6.0.0** instalado com o EIM (`winget install Espressif.EIM-CLI`, depois `eim install -i v6.0 -t esp32s3`): framework em `C:\esp\v6.0\esp-idf`, ferramentas em `C:\Espressif\tools`.
+- **ESP-IDF v6.0.0** instalado com o EIM (`winget install Espressif.EIM-CLI`, depois `eim install -i v6.0 -t esp32s3`): framework em `C:\esp\v6.0\esp-idf`, ferramentas em `C:\Espressif\tools`. As opções usadas ficaram em `eim_config.toml`: para repetir a instalação em outro PC, `eim install -c eim_config.toml`.
 - Para usar num PowerShell: `. C:\Espressif\tools\Microsoft.v6.0.PowerShell_profile.ps1`. O instalador também criou um atalho na área de trabalho com o ambiente já ativado.
 - ⚠️ O **Smart App Control** do Windows 11 está ligado e bloqueia o `compote.exe` (gerenciador de componentes). O build não precisa dele: usa `python -m idf_component_manager`, que funciona. Se aparecer outro executável bloqueado, é essa a causa.
 - Firmware de referência clonado em `referencia/youn-ink-fourcolor-firmware` (branch `2bp`, commit `8907e59` de 24/09/2026), fora do git. O `dependencies.lock` dele pede ESP-IDF 6.0.0, e a tela de 4 cores já é o padrão do Kconfig. O `build_windows.ps1` do repositório é do ambiente do autor (`D:\Espressif`, IDF 5.5.2): usar `idf.py` direto.
