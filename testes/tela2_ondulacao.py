@@ -19,9 +19,7 @@ Saída: tela2.png (400x300) e tela2_2x.png.
 Uso:   python testes/tela2_ondulacao.py
 """
 
-import json
 import urllib.parse
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -29,6 +27,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from estilo import GRANDE, MEDIO, PEQUENO, cabecalho, px, rodape
+from openmeteo import baixar_json
 
 BRANCO = "#FFFFFF"
 PRETO = "#000000"
@@ -64,8 +63,7 @@ def buscar_ondas(lat, lon):
         "cell_selection": "sea",
     }
     url = "https://marine-api.open-meteo.com/v1/marine?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=15) as r:
-        dados = json.load(r)
+    dados = baixar_json(url)
     h = dados["hourly"]
     serie = {v: np.array([np.nan if x is None else x for x in h[v]], dtype=float)
              for v in VARIAVEIS}

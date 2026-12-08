@@ -19,9 +19,7 @@ Saída: tela3.png (400x300) e tela3_2x.png.
 Uso:   python testes/tela3_tempo.py
 """
 
-import json
 import urllib.parse
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +28,7 @@ import numpy as np
 from matplotlib.patches import Circle, Polygon
 
 from estilo import MEDIO, PEQUENO, cabecalho, px, rodape
+from openmeteo import baixar_json
 
 BRANCO = "#FFFFFF"
 PRETO = "#000000"
@@ -74,8 +73,7 @@ def buscar_tempo():
         "forecast_days": 2,
     }
     url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=15) as r:
-        dados = json.load(r)
+    dados = baixar_json(url)
     h = dados["hourly"]
     s = {k: np.array([np.nan if v is None else v for v in h[k]], dtype=float)
          for k in ("temperature_2m", "precipitation_probability", "precipitation",

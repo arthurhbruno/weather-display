@@ -10,14 +10,14 @@ Saída: mare.png em 400x300 px (tamanho real da tela) e uma prévia 2x.
 Uso:  python testes/mare.py
 """
 
-import json
 import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+from openmeteo import baixar_json
 
 # Centro da Baía de Guanabara (mesmo ponto da rosa dos ventos)
 LAT, LON = -22.82, -43.15
@@ -42,8 +42,7 @@ def buscar_mare():
         "cell_selection": "sea",
     }
     url = "https://marine-api.open-meteo.com/v1/marine?" + urllib.parse.urlencode(params)
-    with urllib.request.urlopen(url, timeout=15) as r:
-        dados = json.load(r)
+    dados = baixar_json(url)
     h = dados["hourly"]
     tempos = [datetime.fromisoformat(t) for t in h["time"]]
     nivel = np.array([np.nan if v is None else v for v in h["sea_level_height_msl"]],
