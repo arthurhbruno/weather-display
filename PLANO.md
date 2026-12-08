@@ -336,6 +336,7 @@ Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Nite
 | **BOOT** (GPIO0) | volta para a tela 1 |
 
 - O aperto do botão acorda o aparelho do deep sleep (ext1). A página é desenhada **a partir do cache**, sem Wi-Fi.
+- **Só BOOT e Down acordam o aparelho** (testado na fase 2). O GPIO39 (Up) não é pino RTC e não pode acordar o ESP32-S3 do deep sleep. Com o aparelho dormindo, Up não faz nada. Ele só funciona na janela em que o aparelho está acordado.
 - Cada troca leva **mais de 10 s** piscando. Se houver apertos durante a atualização, só a última página pedida é desenhada quando ela terminar.
 - Depois de ~5 min sem uso, ou no próximo ciclo de 6 h, volta sozinho para a tela 1.
 - A página atual fica guardada na memória RTC, que sobrevive ao deep sleep.
@@ -346,10 +347,10 @@ Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Nite
 
 ## 6. Energia
 
-- **GPIO17 (power hold)** precisa ser ativado logo no começo do boot. Ver no firmware de referência a polaridade e o momento corretos.
+- **GPIO17 (power hold)**: nível 1 logo no começo do boot, com `gpio_hold_en` para valer no deep sleep (`board_init()`). Testado na fase 2: na bateria, o aparelho continua os ciclos de sono e despertar sem desligar. O desligamento por software (nível 0, BOOT segurado 3 s no teste) **não foi confirmado** na bateria.
 - Gasto estimado por ciclo de 6 h: cerca de 3–5 s de Wi-Fi e HTTPS mais cerca de 10–15 s de atualização da tela. O consumo em deep sleep **não está documentado**. Medir com um multímetro ou USB meter.
 - **Uso: na bateria**, recarregada de vez em quando (decisão de 08/12/2026).
-- Bateria lida no GPIO4 por um divisor resistivo (relação a confirmar no esquema). A leitura serve para a proteção da §7, não para mostrar na tela.
+- Bateria lida no GPIO4 (ADC1 canal 3, 12 dB, calibração curve fitting) por um divisor 1:2, como no firmware de referência. Na fase 2: 4,10 V com a carga completa e 4,17 V carregando. A leitura serve para a proteção da §7, não para mostrar na tela.
 - **Sem nível de bateria na tela.** As imagens vêm prontas do servidor, que não sabe a carga do aparelho, então o indicador teria de ser desenhado pelo firmware. O critério era só fazer se bastasse um script Python, por isso a ideia foi descartada. Sinal de bateria acabando: a data e a hora no cabeçalho param de avançar (a tela e-ink mantém a última imagem mesmo sem energia).
 - Modos: "noite" sem atualizações entre 23h e 5h, configurável. Com a geração a cada 6 h, a tela da noite é a das 18:05 até a atualização das 06:20 (mantido de propósito). "Carregando", quando GPIO2/GPIO1 indicam carga, pode atualizar com mais frequência.
 
@@ -396,8 +397,8 @@ note4c/
     ├── main/
     │   └── app_main.c        # máquina de estados: motivo do wake → ação → sleep
     └── components/
-        ├── board/            # pinos, power hold, LED, botões, bateria
-        ├── epd_ssd2683/      # driver da tela (portado do firmware de referência)
+        ├── board/            # pinos, power hold, LED, botões, bateria, sono   ✅
+        ├── epd_ssd2683/      # driver da tela (portado do firmware de referência) ✅
         ├── net/              # Wi-Fi, SNTP, HTTPS
         ├── cache/            # guarda as 3 telas (A) ou os dados (B)
         ├── ui/               # navegação entre as páginas
@@ -415,14 +416,14 @@ note4c/
 | 0 | Protótipos das telas | ✅ Telas 1, 2 e 3 aprovadas (`testes/`) |
 | 0b | Servidor (sem hardware) | ✅ Conversor 2 bpp com testes e gerador das 3 telas (`servidor/`). Publicado em 08/12/2026: repositório [`arthurhbruno/weather-display`](https://github.com/arthurhbruno/weather-display), telas em <https://arthurhbruno.github.io/weather-display/> (`tela1.bin`…`tela3.bin`, `meta.json`, prévias) |
 | 1 | Preparação | ✅ (08/12/2026) ESP-IDF 6.0.0 instalado (§0.2.2), **backup completo dos 16 MB** conferido (§0.2.1), firmware de referência compilado e gravado (`idf.py -p COM4 flash`, app de 2,8 MB): boota, atualiza a tela (~20 s) e entra no modo de configuração do Wi-Fi |
-| 2 | Hardware básico | Power hold OK, botões, LED, tela mostrando padrão de teste nas 4 cores (`0x00/0x55/0xAA/0xFF`, §1.2), leitura da bateria |
+| 2 | Hardware básico | ✅ (08/12/2026) Firmware próprio em `firmware/` (componentes `board` e `epd_ssd2683`). Padrão de teste nas 4 cores na ordem e orientação certas (preto, branco, amarelo, vermelho da esquerda para a direita). Atualização da tela em 16–22 s. Os 3 botões e o LED funcionam. Deep sleep com despertar pelo timer, por BOOT e por Down (Up não acorda, §5). Power hold funciona na bateria. Bateria e estado de carga são lidos. Pendente: confirmar o desligamento por software na bateria (§6) |
 | 3 | Imagem estática | Um `tela1.bin` embutido no firmware aparece certo na tela real; conferir se as fontes dão para ler (ajustar o limiar em `epd.quantizar()` ou o tamanho das fontes, se precisar) |
 | 4 | Rede | Note4C com Wi-Fi fixo no código baixa `meta.json` e os 3 `.bin` do GitHub Pages e mostra |
 | 5 | Navegação + sono | Botões trocam de página a partir do cache; deep sleep + wake por timer e botão; volta para a tela 1; comportamento offline |
 | 6 | Portal de configuração | AP + formulário + NVS (remove o Wi-Fi do código) |
 | 7 | Extras | Modo noite, medição de consumo e ajustes. Opcional: caminho B (desenho no aparelho) |
 
-O ponto de risco é a **fase 2**: entender o driver SSD2683, o power hold e o wake-up a partir do firmware de referência. O resto é ESP-IDF padrão.
+O ponto de risco era a **fase 2** (driver SSD2683, power hold e wake-up), que já foi superada. O resto é ESP-IDF padrão.
 
 ---
 

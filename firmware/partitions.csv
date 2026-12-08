@@ -1,0 +1,10 @@
+# Mesma tabela do firmware oficial (lida do backup, PLANO.md §0.2). Mantida igual
+# para não mexer na NVS nem na partição assets e para poder voltar ao firmware
+# de referência sem regravar a flash inteira.
+# Name,    Type, SubType, Offset,   Size
+nvs,       data, nvs,     0x9000,   16K,
+otadata,   data, ota,     0xd000,   8K,
+phy_init,  data, phy,     0xf000,   4K,
+ota_0,     app,  ota_0,   0x20000,  4032K,
+ota_1,     app,  ota_1,   0x410000, 4032K,
+assets,    data, spiffs,  0x800000, 8M,
