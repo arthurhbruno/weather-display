@@ -32,6 +32,7 @@ sys.path.insert(0, str(RAIZ / "testes"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import epd  # noqa: E402
+from estilo import MINIMO_PT  # noqa: E402
 
 # Renderização para a tela de 4 cores (testada na Note4C na fase 3):
 #  - sem antialiasing: a tela não mostra cinza, e cortar as bordas suavizadas para
@@ -75,8 +76,24 @@ def tela3():
 TELAS = {"tela1": tela1, "tela2": tela2, "tela3": tela3}
 
 
+def conferir_texto(fig):
+    """Todo texto visível com pelo menos 9 px e sem negrito (testes/estilo.py)."""
+    erros = []
+    for t in fig.findobj(matplotlib.text.Text):
+        if not t.get_visible() or not t.get_text().strip():
+            continue
+        peso = t.get_fontweight()
+        negrito = peso not in ("normal", "regular", "book") and \
+            not (isinstance(peso, (int, float)) and peso <= 400)
+        if t.get_fontsize() < MINIMO_PT - 1e-6 or negrito:
+            erros.append(f"{t.get_text()!r} ({t.get_fontsize():.1f} pt, {peso})")
+    if erros:
+        raise ValueError("texto pequeno demais ou em negrito: " + ", ".join(erros))
+
+
 def renderizar(fig):
     fig.canvas.draw()
+    conferir_texto(fig)
     rgba = np.asarray(fig.canvas.buffer_rgba())
     plt.close(fig)
     return rgba

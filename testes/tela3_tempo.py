@@ -13,6 +13,7 @@ Layout:
 
 Ícones desenhados com formas simples (sol, lua, nuvem, chuva, raio), para
 poderem ser refeitos em bitmap no firmware.
+Texto com no mínimo 9 px e sem negrito (estilo.py).
 
 Saída: tela3.png (400x300) e tela3_2x.png.
 Uso:   python testes/tela3_tempo.py
@@ -28,6 +29,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Circle, Polygon
 
+from estilo import MEDIO, PEQUENO, cabecalho, px, rodape
+
 BRANCO = "#FFFFFF"
 PRETO = "#000000"
 VERMELHO = "#FF0000"
@@ -36,8 +39,6 @@ AMARELO = "#FFFF00"
 HORAS = 24
 LAT, LON = -22.90, -43.10  # Niterói (terra), ver PLANO.md §3
 LIMITE_CHUVA = 60  # %, acima disso a barra fica vermelha
-
-DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 
 # Códigos WMO → (tipo de ícone, descrição)
 def classificar(codigo):
@@ -166,7 +167,7 @@ def estilo_eixo(ax):
         s.set_color(PRETO)
         s.set_linewidth(0.6)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.tick_params(colors=PRETO, length=2, width=0.6, labelsize=5.5, pad=1)
+    ax.tick_params(colors=PRETO, length=2, width=0.6, labelsize=PEQUENO, pad=1)
 
 
 def eixo_horas(ax, tempos, rotulos=True):
@@ -187,31 +188,27 @@ def montar_tela(s, escala=1):
     temp, prob, mm = s["temperature_2m"], s["precipitation_probability"], s["precipitation"]
     tipo0, desc0 = classificar(s["weather_code"][0])
 
-    # Cabeçalho
-    fig.text(0.02, 0.935, "Tempo", fontsize=9, weight="bold", color=PRETO)
-    fig.text(0.17, 0.94, "Niterói", fontsize=6, color=PRETO)
-    fig.text(0.98, 0.935, f"{DIAS[agora.weekday()]} {agora:%d/%m}  {agora:%H:%M}",
-             fontsize=7, color=PRETO, ha="right")
-    fig.add_artist(plt.Line2D([0.02, 0.98], [0.915, 0.915], color=PRETO, lw=0.8,
-                              transform=fig.transFigure))
+    cabecalho(fig, "Tempo · Niterói", agora)
 
     # Coluna esquerda: agora
-    desenhar_icone(fig, [0.02, 0.64, 0.15, 0.20], tipo0, dia=bool(s["is_day"][0]))
-    fig.text(0.19, 0.69, f"{temp[0]:.0f}°", fontsize=17, weight="bold", color=PRETO)
-    fig.text(0.03, 0.57, desc0, fontsize=7, weight="bold", color=PRETO)
+    desenhar_icone(fig, [0.02, 0.66, 0.15, 0.20], tipo0, dia=bool(s["is_day"][0]))
+    fig.text(0.18, 0.76, f"{temp[0]:.0f}°", fontsize=px(30), color=PRETO, va="center")
+    fig.text(0.03, 0.60, desc0, fontsize=MEDIO, color=PRETO, va="center")
     i_min, i_max = int(np.nanargmin(temp)), int(np.nanargmax(temp))
-    fig.text(0.03, 0.50, f"mín {temp[i_min]:.0f}°  máx {temp[i_max]:.0f}°",
-             fontsize=6.5, color=PRETO)
+    fig.text(0.03, 0.535, f"mín {temp[i_min]:.0f}°  máx {temp[i_max]:.0f}°",
+             fontsize=MEDIO, color=PRETO, va="center")
     p_max = np.nanmax(prob)
     cor_chuva = VERMELHO if p_max >= LIMITE_CHUVA else PRETO
-    fig.text(0.03, 0.43, f"chuva até {p_max:.0f}%", fontsize=6.5, color=cor_chuva,
-             weight="bold")
-    fig.text(0.03, 0.375, f"total {np.nansum(mm):.1f} mm em 24 h", fontsize=5.5,
-             color=PRETO)
-    desenhar_icone(fig, [0.025, 0.215, 0.05, 0.065], "limpo", dia=True)
-    fig.text(0.085, 0.235, f"nasce {s['nascer']:%H:%M}", fontsize=5.5, color=PRETO)
-    desenhar_icone(fig, [0.025, 0.145, 0.05, 0.065], "limpo", dia=False)
-    fig.text(0.085, 0.165, f"põe   {s['por']:%H:%M}", fontsize=5.5, color=PRETO)
+    fig.text(0.03, 0.455, f"chuva até {p_max:.0f}%", fontsize=MEDIO, color=cor_chuva,
+             va="center")
+    fig.text(0.03, 0.40, f"total {np.nansum(mm):.1f} mm em 24 h", fontsize=PEQUENO,
+             color=PRETO, va="center")
+    desenhar_icone(fig, [0.025, 0.24, 0.045, 0.06], "limpo", dia=True)
+    fig.text(0.085, 0.27, f"nasce {s['nascer']:%H:%M}", fontsize=MEDIO, color=PRETO,
+             va="center")
+    desenhar_icone(fig, [0.025, 0.165, 0.045, 0.06], "limpo", dia=False)
+    fig.text(0.085, 0.195, f"põe   {s['por']:%H:%M}", fontsize=MEDIO, color=PRETO,
+             va="center")
 
     # Ícones a cada 3 h, acima do gráfico de temperatura
     ticks = [i for i, ti in enumerate(t) if ti.hour % 3 == 0]
@@ -221,7 +218,7 @@ def montar_tela(s, escala=1):
         desenhar_icone(fig, [xf - 0.03, 0.80, 0.06, 0.08], tipo, dia=bool(s["is_day"][i]))
 
     # Temperatura
-    ax = fig.add_axes([AX_X, 0.50, AX_L, 0.28], facecolor=BRANCO)
+    ax = fig.add_axes([AX_X, 0.52, AX_L, 0.26], facecolor=BRANCO)
     x = np.arange(len(t))
     ax.axvspan(-0.5, 0.5, color=AMARELO, lw=0, zorder=0)
     try:
@@ -235,7 +232,7 @@ def montar_tela(s, escala=1):
     for i, va, dy in ((i_max, "bottom", 0.08), (i_min, "top", -0.08)):
         ax.plot(i, temp[i], "o", ms=3, mfc=BRANCO, mec=PRETO, mew=0.8, zorder=4)
         ha = "left" if i < 2 else "right" if i > HORAS - 3 else "center"
-        ax.text(i, temp[i] + dy * faixa, f"{temp[i]:.0f}°", fontsize=6, weight="bold",
+        ax.text(i, temp[i] + dy * faixa, f"{temp[i]:.0f}°", fontsize=PEQUENO,
                 ha=ha, va=va, color=PRETO, zorder=5)
     # Nascer e pôr do sol como marcas no eixo
     for marco in (s["nascer"], s["por"]):
@@ -248,7 +245,7 @@ def montar_tela(s, escala=1):
     estilo_eixo(ax)
 
     # Chuva
-    ax2 = fig.add_axes([AX_X, 0.16, AX_L, 0.27], facecolor=BRANCO)
+    ax2 = fig.add_axes([AX_X, 0.15, AX_L, 0.25], facecolor=BRANCO)
     ax2.axvspan(-0.5, 0.5, color=AMARELO, lw=0, zorder=0)
     cores = [VERMELHO if p >= LIMITE_CHUVA else BRANCO for p in prob]
     ax2.bar(x, prob, width=0.8, color=cores, edgecolor=PRETO, linewidth=0.5, zorder=2)
@@ -257,19 +254,17 @@ def montar_tela(s, escala=1):
     for i in ticks:
         soma = np.nansum(mm[i:i + 3])
         if soma >= 0.1:
-            ax2.text(i + 1, 106, f"{soma:.1f}" if soma < 10 else f"{soma:.0f}",
-                     fontsize=5, ha="center", va="bottom", color=PRETO)
-    ax2.set_ylim(0, 122)
+            ax2.text(i + 1, 104, f"{soma:.1f}" if soma < 10 else f"{soma:.0f}",
+                     fontsize=PEQUENO, ha="center", va="bottom", color=PRETO)
+    ax2.set_ylim(0, 125)
     ax2.set_yticks([0, 50, 100])
     ax2.set_yticklabels(["0", "50", "100%"])
     eixo_horas(ax2, t)
     estilo_eixo(ax2)
-    ax2.text(0.0, 1.03, "CHUVA  barras = chance %   números = mm em 3 h",
-             transform=ax2.transAxes, fontsize=5, ha="left", va="bottom", color=PRETO)
+    ax2.text(0.0, 1.03, "CHUVA  barras: chance %   números: mm/3 h",
+             transform=ax2.transAxes, fontsize=PEQUENO, ha="left", va="bottom", color=PRETO)
 
-    fig.add_artist(plt.Line2D([0.02, 0.98], [0.06, 0.06], color=PRETO, lw=0.5,
-                              transform=fig.transFigure))
-    fig.text(0.98, 0.015, "Dados: Open-Meteo", fontsize=5, color=PRETO, ha="right")
+    rodape(fig)
     return fig
 
 

@@ -160,7 +160,9 @@ Fonte: `main/rawdraw/rawdraw.h`, `rawdraw.cc` e `boards/zectrix-s3-epaper-4.2/cu
 
 Como as telas são renderizadas e as 4 cores escolhidas (revisto na fase 3, testado na Note4C):
 - **Antialiasing desligado** (texto, linhas e áreas). A tela não mostra cinza. Com o antialiasing ligado, cortar as bordas suavizadas para preto ou branco deixava a espessura dos traços das letras irregular, e o texto ficava "pixelado" no aparelho.
-- **Hinting nativo da fonte com `text.hinting_factor` = 1.** Encaixa as letras na grade de pixels nos dois eixos, o que deixa o texto de 5–6 pt nítido e legível, inclusive o vermelho. O `force_autohint` deixava o espaçamento entre letras irregular. Efeito colateral aceito: os títulos grandes em negrito saem com traço fino.
+- **Hinting nativo da fonte com `text.hinting_factor` = 1.** Encaixa as letras na grade de pixels nos dois eixos, o que deixa o texto nítido. O `force_autohint` deixava o espaçamento entre letras irregular.
+- **Texto com no mínimo 9 px e sem negrito** (revisto na fase 5). Folhas de teste mostradas na Note4C: com DejaVu Sans, 9 px (6,5 pt com dpi 100) é o menor tamanho legível. Os 5–5,5 pt (7 px) usados antes ficavam ilegíveis no aparelho, e o negrito fica pior que o normal. Texto vermelho e texto preto sobre fundo amarelo continuam legíveis. Os tamanhos, o cabeçalho e o rodapé comuns ficam em `testes/estilo.py`, e `gerar_telas.py` para com erro se algum texto ficar abaixo de 9 px ou em negrito. Para caber nesse tamanho, a hora e a altura de cada preamar e baixa-mar ficam junto do ponto na curva da maré, e as legendas foram encurtadas.
+- Fontes de pixel testadas: Terminus TTF sai quebrada no matplotlib com `hinting_factor` 1; Cozette funciona, mas a DejaVu de 9 px já ficou boa.
 - **Linhas pontilhadas finas** usam o padrão espaçado `(0, (1, 4))`. Sem antialiasing, o `":"` padrão vira uma linha contínua e grossa.
 - **Pixel sem cor (cinza)** só vira preto ou branco: preto se o brilho for < 128.
 - **Pixel com cor** vai para a cor mais próxima das 4.
@@ -265,10 +267,10 @@ Protótipo: `testes/tela1_mare_vento.py` → `testes/tela1.png`. Componentes tes
 │   rosa dos       │ VENTO kn  barras = média (cor por faixa) │
 │   ventos 24 h    │           – = rajada, --- limite 20 kn   │
 │                  ├──────────────────────────────────────────┤
-│ 3 kn ENE         │ MARÉ m    curva + ▲▼ preamar/baixa-mar   │
-│ rajada 6 kn      │           faixa amarela = hora atual     │
-│ máx 15 kn às 16h │ 00  03  06  09  12  15  18  21  00       │
-│ legenda de cores │ ▲00:18 +0.41 ▼06:46 -0.25 ▲11:54 ...     │
+│ 3 kn ENE         │ MARÉ m    curva + ▲▼ preamar/baixa-mar,  │
+│ rajada 6 kn      │           hora e altura junto de cada ▲▼ │
+│ máx 15 kn às 16h │           faixa amarela = hora atual     │
+│ legenda de cores │ 00  03  06  09  12  15  18  21  00       │
 ├──────────────────┴──────────────────────────────────────────┤
 │ Maré aproximada. Não serve p/ navegação.   Dados: Open-Meteo│
 └─────────────────────────────────────────────────────────────┘
@@ -289,11 +291,11 @@ Protótipo: `testes/tela2_ondulacao.py` → `testes/tela2.png`. Modelo fixado em
 │ 10 s  S  ↑       │ --- vermelho: limite 2,5 m (ressaca)     │
 │ swell / vento    │                                          │
 ├──────────────────┼──────────────────────────────────────────┤
-│ BAÍA (aprox.)    │ — total  -- swell                        │
-│ 0.7 m  9 s S     │ mesma escala das oceânicas               │
+│ BAÍA (aproximado)│ — total  -- swell (legenda das 2 curvas) │
+│ 0.7 m  9 s S     │ mesma escala de cima                     │
 │ ≈ 29% oceânicas  │ 00  03  06  09  12  15  18  21           │
 ├──────────────────┴──────────────────────────────────────────┤
-│ Baía: modelo aproximado (grade ~8 km).    Dados: Open-Meteo │
+│                                           Dados: Open-Meteo │
 └─────────────────────────────────────────────────────────────┘
 ```
 - Altura ≥ 2,5 m fica em **vermelho**: o número grande e o trecho da curva.
@@ -305,7 +307,7 @@ Protótipo: `testes/tela3_tempo.py` → `testes/tela3.png`. Ponto em terra: Nite
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ Tempo  Niterói                            dom 06/12  00:00  │
+│ Tempo · Niterói                           dom 06/12  00:00  │
 ├──────────────────┬──────────────────────────────────────────┤
 │ [ícone]  19°     │ ☁   ☁   ☁   ☁  ícones a cada 3 h         │
 │ Garoa            │ temperatura (curva), mín/máx marcados,   │

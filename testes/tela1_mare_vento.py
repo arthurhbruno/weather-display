@@ -5,10 +5,12 @@ Baía de Guanabara, em 400x300 px e só com as 4 cores da tela (BWRY).
 Layout:
   ┌ cabeçalho: local · data · hora da atualização ─────────────┐
   │ rosa dos ventos  │ vento hora a hora (barras + rajada)     │
-  │ vento agora      │ maré (curva + preamar/baixa-mar)        │
-  │ legenda          │ eixo de horas comum                     │
-  ├ lista de preamar / baixa-mar ──────────────────────────────┤
-  └ avisos + "Dados: Open-Meteo" ──────────────────────────────┘
+  │ vento agora      │ maré (curva; hora e altura de cada      │
+  │ legenda          │ preamar/baixa-mar junto do ponto)       │
+  │                  │ eixo de horas comum                     │
+  └ aviso + "Dados: Open-Meteo" ───────────────────────────────┘
+
+Texto com no mínimo 9 px e sem negrito (estilo.py).
 
 Reaproveita a busca de dados de rosa_ventos.py e mare.py.
 
@@ -22,6 +24,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+from estilo import GRANDE, MEDIO, PEQUENO, cabecalho, rodape
 from mare import MARGEM, buscar_mare, extremos
 from rosa_ventos import FAIXAS, N_SETORES, buscar_vento, setor
 
@@ -35,7 +38,6 @@ HORAS = 24
 # Pontilhado espaçado (~1 px aceso a cada 4). Sem antialiasing, o ":" padrão em linha
 # fina vira uma linha contínua e grossa na tela.
 PONTILHADO = (0, (1, 4))
-DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
 PONTOS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 
@@ -56,11 +58,12 @@ def estilo_eixo(ax):
         s.set_color(PRETO)
         s.set_linewidth(0.6)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.tick_params(colors=PRETO, length=2, width=0.6, labelsize=5.5, pad=1)
+    ax.tick_params(colors=PRETO, length=2, width=0.6, labelsize=PEQUENO, pad=1)
 
 
 def desenhar_rosa(fig, vel, dirc):
-    ax = fig.add_axes([0.045, 0.48, 0.27, 0.36], projection="polar", facecolor=BRANCO)
+    # 96x96 px, com espaço para N/E/S/W em volta
+    ax = fig.add_axes([0.05, 0.535, 0.24, 0.32], projection="polar", facecolor=BRANCO)
     ax.set_theta_zero_location("N")
     ax.set_theta_direction(-1)
     largura = 2 * np.pi / N_SETORES
@@ -75,7 +78,7 @@ def desenhar_rosa(fig, vel, dirc):
                    edgecolor=PRETO, linewidth=0.5, align="center")
         base += cont
     ax.set_xticks(np.radians([0, 90, 180, 270]))
-    ax.set_xticklabels(["N", "E", "S", "W"], fontsize=6, color=PRETO)
+    ax.set_xticklabels(["N", "E", "S", "W"], fontsize=PEQUENO, color=PRETO)
     ax.set_ylim(0, max(base.max(), 1) * 1.05)
     ax.set_yticks([])
     ax.tick_params(pad=-3)
@@ -85,7 +88,7 @@ def desenhar_rosa(fig, vel, dirc):
 
 
 def desenhar_vento(fig, vel, rajada):
-    ax = fig.add_axes([0.40, 0.60, 0.58, 0.25], facecolor=BRANCO)
+    ax = fig.add_axes([0.40, 0.65, 0.58, 0.20], facecolor=BRANCO)
     x = np.arange(HORAS) + 0.5
     ax.bar(x, vel[:HORAS], width=0.8, color=[cor_faixa(v) for v in vel[:HORAS]],
            edgecolor=PRETO, linewidth=0.4, zorder=2)
@@ -99,14 +102,14 @@ def desenhar_vento(fig, vel, rajada):
     ax.set_xticks(range(0, HORAS + 1, 3))
     ax.set_xticklabels([])
     estilo_eixo(ax)
-    ax.text(0.01, 1.02, "VENTO kn   ▮ média   – rajada", transform=ax.transAxes,
-            fontsize=5.5, color=PRETO, va="bottom", family="DejaVu Sans")
+    ax.text(0.01, 1.03, "VENTO kn   ▮ média   – rajada", transform=ax.transAxes,
+            fontsize=PEQUENO, color=PRETO, va="bottom", family="DejaVu Sans")
 
 
 def desenhar_mare(fig, tempos, nivel):
     t_agora = tempos[MARGEM]
     x = np.array([(t - t_agora).total_seconds() / 3600 for t in tempos])
-    ax = fig.add_axes([0.40, 0.20, 0.58, 0.31], facecolor=BRANCO)
+    ax = fig.add_axes([0.40, 0.14, 0.58, 0.42], facecolor=BRANCO)
 
     xs = np.linspace(x[0], x[-1], 400)
     try:
@@ -122,18 +125,30 @@ def desenhar_mare(fig, tempos, nivel):
     # extremos(): índices da série completa → converte para horas desde agora
     ext = [(xe - MARGEM, ye, tipo) for xe, ye, tipo in extremos(nivel)
            if 0 <= xe - MARGEM <= HORAS]
+    # Hora e altura escritas junto de cada preamar (acima) e baixa-mar (abaixo).
+    # Com os valores ali, o eixo vertical não precisa de números.
     for xe, ye, tipo in ext:
-        ax.plot(xe, ye, marker="^" if tipo == "alta" else "v", ms=4.5,
+        alta = tipo == "alta"
+        ax.plot(xe, ye, marker="^" if alta else "v", ms=4.5,
                 mfc=AMARELO, mec=PRETO, mew=0.7, zorder=4)
+        ha = "left" if xe < 1.5 else "right" if xe > HORAS - 1.5 else "center"
+        hora = t_agora + timedelta(hours=xe)
+        ax.annotate(f"{hora:%H:%M}\n{ye:+.2f}" if alta else f"{ye:+.2f}\n{hora:%H:%M}",
+                    (xe, ye), xytext=(0, 5 if alta else -5), textcoords="offset points",
+                    ha=ha, va="bottom" if alta else "top", fontsize=PEQUENO,
+                    linespacing=1.0, color=PRETO, zorder=5)
 
+    # Folga em cima e embaixo para os rótulos de duas linhas
     amp = np.nanmax(np.abs(nivel)) or 0.1
     ax.set_xlim(0, HORAS)
-    ax.set_ylim(-amp * 1.3, amp * 1.3)
+    ax.set_ylim(-amp * 2.0, amp * 2.0)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
     ticks = list(range(0, HORAS + 1, 3))
     ax.set_xticks(ticks)
     ax.set_xticklabels([f"{(t_agora + timedelta(hours=h)).hour:02d}" for h in ticks])
     estilo_eixo(ax)
-    ax.text(0.01, 1.02, "MARÉ m", transform=ax.transAxes, fontsize=5.5,
+    ax.text(0.01, 1.03, "MARÉ m", transform=ax.transAxes, fontsize=PEQUENO,
             color=PRETO, va="bottom")
     return [(t_agora + timedelta(hours=xe), ye, tipo) for xe, ye, tipo in ext]
 
@@ -142,47 +157,32 @@ def montar_tela(tempos_v, vel, dirc, rajada, tempos_m, nivel, escala=1):
     fig = plt.figure(figsize=(4, 3), dpi=100 * escala, facecolor=BRANCO)
     agora = tempos_m[MARGEM]
 
-    # Cabeçalho
-    fig.text(0.02, 0.935, "Baía de Guanabara", fontsize=9, weight="bold", color=PRETO)
-    fig.text(0.98, 0.935, f"{DIAS[agora.weekday()]} {agora:%d/%m}  {agora:%H:%M}",
-             fontsize=7, color=PRETO, ha="right")
-    fig.add_artist(plt.Line2D([0.02, 0.98], [0.915, 0.915], color=PRETO, lw=0.8,
-                              transform=fig.transFigure))
+    cabecalho(fig, "Baía de Guanabara", agora)
 
     # Coluna esquerda: rosa + vento agora + legenda
     desenhar_rosa(fig, vel, dirc)
-    fig.text(0.03, 0.37, f"{vel[0]:.0f} kn {cardeal(dirc[0])}", fontsize=10,
-             weight="bold", color=PRETO)
+    fig.text(0.03, 0.435, f"{vel[0]:.0f} kn {cardeal(dirc[0])}", fontsize=GRANDE,
+             color=PRETO, va="center")
     cor_raj = VERMELHO if rajada[0] >= LIMITE_RAJADA else PRETO
-    fig.text(0.03, 0.31, f"rajada {rajada[0]:.0f} kn", fontsize=6.5, color=cor_raj,
-             weight="bold")
+    fig.text(0.03, 0.355, f"rajada {rajada[0]:.0f} kn", fontsize=MEDIO, color=cor_raj,
+             va="center")
     i_max = int(np.argmax(rajada))
     cor_max = VERMELHO if rajada[i_max] >= LIMITE_RAJADA else PRETO
-    fig.text(0.03, 0.255, f"máx {rajada[i_max]:.0f} kn às {tempos_v[i_max][11:16]}",
-             fontsize=5.5, color=cor_max)
-    y = 0.19
+    fig.text(0.03, 0.295, f"máx {rajada[i_max]:.0f} kn às {tempos_v[i_max][11:16]}",
+             fontsize=MEDIO, color=cor_max, va="center")
+    y = 0.22
     for _, _, cor, rotulo in FAIXAS:
-        fig.patches.append(plt.Rectangle((0.03, y), 0.025, 0.03, facecolor=cor,
+        fig.patches.append(plt.Rectangle((0.03, y - 0.015), 0.0225, 0.03, facecolor=cor,
                                          edgecolor=PRETO, lw=0.5,
                                          transform=fig.transFigure))
-        fig.text(0.065, y + 0.003, rotulo, fontsize=5.5, color=PRETO)
-        y -= 0.045
+        fig.text(0.065, y, rotulo, fontsize=PEQUENO, color=PRETO, va="center")
+        y -= 0.05
 
     # Coluna direita: vento e maré com o mesmo eixo de horas
     desenhar_vento(fig, vel, rajada)
     ext = desenhar_mare(fig, tempos_m, nivel)
 
-    # Lista de preamar / baixa-mar
-    linha = " ".join(f"{'▲' if t == 'alta' else '▼'}{h:%H:%M} {ye:+.2f}"
-                     for h, ye, t in ext)
-    fig.text(0.69, 0.085, linha, fontsize=5, family="DejaVu Sans Mono", color=PRETO,
-             ha="center")
-
-    fig.add_artist(plt.Line2D([0.02, 0.98], [0.06, 0.06], color=PRETO, lw=0.5,
-                              transform=fig.transFigure))
-    fig.text(0.02, 0.015, "Maré aproximada. Não serve para navegação.", fontsize=5,
-             color=VERMELHO)
-    fig.text(0.98, 0.015, "Dados: Open-Meteo", fontsize=5, color=PRETO, ha="right")
+    rodape(fig, "Maré aproximada. Não serve para navegação.")
     return fig, ext
 
 
